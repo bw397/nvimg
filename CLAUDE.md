@@ -1,0 +1,84 @@
+# nvimg
+
+JavaFX GUI that runs `nvim --embed` and draws its screen. Java 21, Gradle (Kotlin DSL). Keep the GUI
+simple: a window, a tab bar and nvim's grid. See README.md for user-facing behaviour.
+
+## Commands
+
+```sh
+./gradlew build                         # compile + all tests
+./gradlew test --tests '*ScreenTest'    # one test class
+./gradlew run --args="file"             # run from source
+./gradlew installDist                   # refresh app/build/install/nvimg, which the user's `nvimg` links to
+```
+
+Run `installDist` after a change, or the user's installed `nvimg` stays old.
+
+## Architecture
+
+nvim owns all state: text, highlighting, tabs, modes. The GUI draws what nvim reports and sends input;
+it never changes its own display first. A tab click, for example, asks nvim to switch, and the bar
+updates when nvim's `tabline_update` event arrives.
+
+Flow: nvim stdout → `NvimRpc` (reader thread) → queue → `NvimgApplication.applyRedraws` (FX thread) →
+`Screen` → `GridView` paints dirty rows on the next pulse after a `flush`.
+
+In `app/src/main/java/com/github/bw397/`:
+
+| File | Role |
+|---|---|
+| `App` | Entry point; hands over to a running instance or starts JavaFX |
+| `SingleInstance` | File lock + Unix socket, per `DISPLAY`, in `$XDG_RUNTIME_DIR` |
+| `NvimgApplication` | Main window; wires everything; keyboard and mouse |
+| `NvimRpc` | nvim process and msgpack-RPC |
+| `Screen`, `Highlight` | Model of nvim's UI events; no JavaFX, so unit-testable |
+| `GridView` | Draws the grid on a `Canvas` |
+| `TabBar` | Tab bar |
+| `Keys` | JavaFX key events → nvim key notation |
+| `WindowState` | Saves and restores window position (`java.util.prefs`) |
+
+In `app/src/main/resources/com/github/bw397/`: `completion.lua` (command-line arrow keys),
+`open_files.lua` (files from a later launch), `nvimg.css`.
+
+## Constraints and gotchas
+
+- **Threads:** `Screen` and all JavaFX objects are FX-thread only. `NvimRpc` callbacks, and request
+  futures, complete on the reader thread. Never block the FX thread waiting for nvim.
+- **Startup order:** nvim loads the user's config only after `nvim_ui_attach`. `completion.lua` is sent
+  before that so the user's config can override it. Keep it that way for any default mapping.
+- **nvim may be blocked** at a prompt, so a request can go unanswered indefinitely. `nvim_input` still
+  works then.
+- **No `org.openjfx.javafxplugin`:** 0.1.0 breaks with the configuration cache, which is on.
+  `app/build.gradle.kts` picks the platform jars itself.
+- **No `module-info.java`:** msgpack-core isn't a module. Only JavaFX goes on the module path; that is
+  what silences "Unsupported JavaFX configuration". Both `run` and `startScripts` set it up.
+- **Window placement:** GNOME's mutter shifts a new window by its title bar height, so `WindowState`
+  corrects it after showing. Without that the window creeps down on every launch. Maximize only after
+  placement, or the un-maximized size is lost.
+- **Colours:** the CSS derives from `-fx-base`, which is set to nvim's background colour. Don't
+  hard-code colours.
+- **Cell geometry:** snap fills to device pixels; only ASCII is drawn as runs, anything else cell by
+  cell, so fallback fonts can't push text off the grid.
+
+## Testing
+
+`NvimIntegrationTest` drives a real `nvim --clean` (skipped if nvim isn't installed). Prefer it for
+anything involving nvim's behaviour, which is often not what the docs suggest.
+
+For GUI changes, run the app and look at a screenshot:
+
+```sh
+xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
+  export JAVA_OPTS=-Djava.util.prefs.userRoot=/some/scratch/dir
+  app/build/install/nvimg/bin/nvimg -n --clean --listen /some/scratch/s.sock FILE &
+  sleep 4; import -window root shot.png
+  nvim --server /some/scratch/s.sock --remote-expr "timer_start(50,{->execute(\"qall!\")})"; wait'
+```
+
+- Set `java.util.prefs.userRoot`, or the test overwrites the user's saved window position.
+- Don't run it on the user's own display (`:0`): file-only launches would open in their window.
+- Xvfb has no window manager. For placement or focus, test under headless mutter:
+  `dbus-run-session -- mutter --headless --wayland --wayland-display wl-test --virtual-monitor 1920x1080 -- CMD`
+
+README screenshots are in `docs/screenshots/`. Take them with `--clean` so no personal config or paths
+show, and retake them when the UI visibly changes.
