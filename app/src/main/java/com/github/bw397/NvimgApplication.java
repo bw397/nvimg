@@ -1,0 +1,274 @@
+package com.github.bw397;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
+import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCombination;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.input.ScrollEvent;
+import javafx.scene.layout.BorderPane;
+import javafx.stage.Stage;
+
+/** The main window: nvim's tabs above nvim's screen. */
+public final class NvimgApplication extends Application {
+    private static final KeyCombination PASTE = new KeyCodeCombination(
+            KeyCode.V, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN);
+    /** Space around the text, in pixels. */
+    private static final double TEXT_PADDING = 8;
+    /** JavaFX reports this much scrolling for one notch of a mouse wheel. */
+    private static final double WHEEL_NOTCH = 40;
+
+    /** The last tab can't be closed on its own, so closing it quits, as with {@code :quit}. */
+    private static final String CLOSE_TAB = """
+            local tab = ...
+            if #vim.api.nvim_list_tabpages() == 1 then
+              vim.cmd('confirm qall')
+            elseif vim.api.nvim_tabpage_is_valid(tab) then
+              vim.cmd('confirm tabclose ' .. vim.api.nvim_tabpage_get_number(tab))
+            end
+            """;
+
+    /** Set before launch, as JavaFX does the instantiating. */
+    static Optional<SingleInstance> singleInstance = Optional.empty();
+
+    private final Screen screen = new Screen();
+    private final Queue<List<?>> redraws = new ConcurrentLinkedQueue<>();
+    private final AtomicBoolean redrawScheduled = new AtomicBoolean();
+    private final BorderPane root = new BorderPane();
+    private Stage stage;
+    private WindowState windowState;
+    private NvimRpc nvim;
+    private GridView grid;
+    private TabBar tabBar;
+    private int attachedCols;
+    private int attachedRows;
+    private int themedBackground = -1;
+    private double scrolled;
+
+    @Override
+    public void start(Stage stage) {
+        this.stage = stage;
+        try {
+            nvim = new NvimRpc(nvimArgs(getParameters().getRaw()), this::onNotification,
+                    () -> Platform.runLater(Platform::exit));
+        } catch (IOException e) {
+            new Alert(Alert.AlertType.ERROR,
+                    "Could not start nvim. Is it installed and on your PATH?\n\n" + e.getMessage())
+                    .showAndWait();
+            Platform.exit();
+            return;
+        }
+
+        grid = new GridView(screen, this::resizeNvim);
+        tabBar = new TabBar(
+                handle -> call("nvim_set_current_tabpage", handle),
+                handle -> call("nvim_exec_lua", CLOSE_TAB, List.of(handle)),
+                () -> call("nvim_command", "tabnew"));
+        root.setTop(tabBar);
+        root.setCenter(grid);
+        BorderPane.setMargin(grid, new Insets(TEXT_PADDING));
+
+        Scene scene = new Scene(root, 1100, 750);
+        scene.getStylesheets().add(
+                NvimgApplication.class.getResource("nvimg.css").toExternalForm());
+        // Filters, so that nvim gets every key before any control can act on it.
+        scene.addEventFilter(KeyEvent.ANY, this::onKey);
+        grid.addEventHandler(MouseEvent.ANY, this::onMouse);
+        grid.addEventHandler(ScrollEvent.SCROLL, this::onScroll);
+        scene.addPreLayoutPulseListener(() -> {
+            if (screen.takeFlushed()) {
+                grid.paint();
+            }
+        });
+
+        stage.focusedProperty().addListener((obs, old, focused) -> {
+            grid.setWindowFocused(focused);
+            grid.paint();
+            if (attachedCols > 0) {
+                nvim.notify("nvim_ui_set_focus", focused);
+            }
+        });
+        stage.setOnCloseRequest(e -> {
+            // nvim prompts if there are unsaved changes, and we close when it exits.
+            if (!nvim.isClosed()) {
+                e.consume();
+                call("nvim_command", "confirm qall");
+            }
+        });
+        stage.setTitle("nvimg");
+        stage.setScene(scene);
+        windowState = new WindowState(stage);
+        windowState.restore();
+        stage.show();
+        windowState.track();
+    }
+
+    /** Has nvim open each file in its own tab, except when diffing, which needs them together. */
+    static List<String> nvimArgs(List<String> args) {
+        List<String> result = new ArrayList<>(args);
+        if (!args.contains("-d")) {
+            result.addFirst("-p"); // First, so that -o or -O can override it.
+        }
+        return result;
+    }
+
+    @Override
+    public void stop() {
+        if (windowState != null) {
+            windowState.save();
+        }
+        if (nvim != null) {
+            nvim.close();
+        }
+    }
+
+    // ---- From nvim ----
+
+    private void onNotification(String method, List<?> params) {
+        if (!method.equals("redraw")) {
+            return;
+        }
+        redraws.add(params);
+        if (redrawScheduled.compareAndSet(false, true)) {
+            Platform.runLater(this::applyRedraws);
+        }
+    }
+
+    private void applyRedraws() {
+        redrawScheduled.set(false);
+        for (List<?> params; (params = redraws.poll()) != null; ) {
+            screen.apply(params);
+        }
+        grid.applyGuiFont(screen.guiFont());
+        tabBar.update(screen.tabs(), screen.currentTab());
+        stage.setTitle(screen.title().isEmpty() ? "nvimg" : screen.title());
+        if (themedBackground != screen.defaultBackground()) {
+            // The standard JavaFX theme derives all of its colours from this one.
+            themedBackground = screen.defaultBackground();
+            root.setStyle("-fx-base: #%06x; -fx-background-color: -fx-base;".formatted(themedBackground));
+            root.requestLayout();
+        }
+        Platform.requestNextPulse();
+    }
+
+    // ---- To nvim ----
+
+    private void resizeNvim(int cols, int rows) {
+        if (cols == attachedCols && rows == attachedRows) {
+            return;
+        }
+        if (attachedCols == 0) {
+            nvim.request("nvim_ui_attach", cols, rows,
+                    Map.of("rgb", true, "ext_linegrid", true, "ext_tabline", true))
+                    .whenComplete((result, error) -> {
+                        if (error == null) {
+                            singleInstance.ifPresent(i -> i.listen(this::openFiles));
+                        } else if (!nvim.isClosed()) {
+                            error.printStackTrace();
+                        }
+                    });
+            nvim.notify("nvim_ui_set_focus", stage.isFocused());
+        } else {
+            nvim.notify("nvim_ui_try_resize", cols, rows);
+        }
+        attachedCols = cols;
+        attachedRows = rows;
+    }
+
+    /** Takes the files of a later launch. Called on another thread. */
+    private void openFiles(List<String> files) {
+        if (!files.isEmpty()) {
+            try {
+                call("nvim_exec_lua", NvimRpc.script("open_files.lua"), List.of(files));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        Platform.runLater(() -> {
+            stage.setIconified(false);
+            stage.toFront();
+            stage.requestFocus();
+        });
+    }
+
+    /** Makes an API call, showing any error as an nvim message. */
+    private void call(String method, Object... args) {
+        nvim.request(method, args).whenComplete((result, error) -> {
+            if (error == null || nvim.isClosed()) {
+                return;
+            }
+            Throwable cause = error instanceof CompletionException ? error.getCause() : error;
+            nvim.notify("nvim_echo",
+                    List.of(List.of(String.valueOf(cause.getMessage()), "ErrorMsg")),
+                    true, Map.of());
+            // A tab click may have been refused: show nvim's actual current tab again.
+            Platform.runLater(() -> tabBar.update(screen.tabs(), screen.currentTab()));
+        });
+    }
+
+    private void onKey(KeyEvent e) {
+        e.consume();
+        if (e.getEventType() == KeyEvent.KEY_PRESSED && PASTE.match(e)) {
+            String text = Clipboard.getSystemClipboard().getString();
+            if (text != null) {
+                call("nvim_paste", text, true, -1);
+            }
+            return;
+        }
+        String keys = e.getEventType() == KeyEvent.KEY_PRESSED ? Keys.pressed(e)
+                : e.getEventType() == KeyEvent.KEY_TYPED ? Keys.typed(e)
+                : null;
+        if (keys != null) {
+            nvim.notify("nvim_input", keys);
+        }
+    }
+
+    private void onMouse(MouseEvent e) {
+        String action = e.getEventType() == MouseEvent.MOUSE_PRESSED ? "press"
+                : e.getEventType() == MouseEvent.MOUSE_DRAGGED ? "drag"
+                : e.getEventType() == MouseEvent.MOUSE_RELEASED ? "release"
+                : null;
+        MouseButton source = e.getButton();
+        String button = source == MouseButton.PRIMARY ? "left"
+                : source == MouseButton.SECONDARY ? "right"
+                : source == MouseButton.MIDDLE ? "middle"
+                : null;
+        if (action != null && button != null) {
+            sendMouse(button, action, e.isControlDown(), e.isAltDown(), e.isShiftDown(),
+                    e.getX(), e.getY());
+        }
+    }
+
+    private void onScroll(ScrollEvent e) {
+        // Touchpads scroll in small steps, so add them up.
+        scrolled += e.getDeltaY();
+        for (; Math.abs(scrolled) >= WHEEL_NOTCH; scrolled -= Math.copySign(WHEEL_NOTCH, scrolled)) {
+            sendMouse("wheel", scrolled > 0 ? "up" : "down",
+                    e.isControlDown(), e.isAltDown(), e.isShiftDown(), e.getX(), e.getY());
+        }
+    }
+
+    private void sendMouse(String button, String action, boolean ctrl, boolean alt, boolean shift,
+            double x, double y) {
+        String modifiers = (ctrl ? "C" : "") + (alt ? "A" : "") + (shift ? "S" : "");
+        nvim.notify("nvim_input_mouse",
+                button, action, modifiers, 0, grid.rowAt(y), grid.columnAt(x));
+    }
+}

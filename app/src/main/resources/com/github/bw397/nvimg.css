@@ -1,0 +1,28 @@
+/* Colours derive from -fx-base, which is set to nvim's background colour. */
+.tab-bar {
+    -fx-background-color: -fx-base;
+}
+
+.tab-pane {
+    -fx-open-tab-animation: NONE;
+    -fx-close-tab-animation: NONE;
+}
+
+.tab-pane .tab {
+    -fx-padding: 0.083em 0.9em; /* The default is 0.083em 0.5em. */
+}
+
+/* Keys always go to nvim, so showing focus on a tab would be misleading. */
+.tab-pane .focus-indicator {
+    -fx-border-color: transparent;
+}
+
+.new-tab {
+    -fx-background-color: transparent;
+    -fx-font-size: 1.2em;
+    -fx-padding: 0 0.7em;
+}
+
+.new-tab:hover {
+    -fx-background-color: derive(-fx-base, 20%);
+}
