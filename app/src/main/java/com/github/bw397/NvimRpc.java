@@ -15,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import org.msgpack.core.ExtensionTypeHeader;
@@ -47,13 +48,13 @@ final class NvimRpc {
             r -> Thread.ofPlatform().daemon().name("nvim-writer").unstarted(r));
 
     /** Both callbacks are invoked on the reader thread. */
-    NvimRpc(List<String> nvimArgs, BiConsumer<String, List<?>> onNotification, Runnable onExit)
-            throws IOException {
+    NvimRpc(NvimBinary binary, List<String> nvimArgs,
+            BiConsumer<String, List<?>> onNotification, Runnable onExit) throws IOException {
         this.onNotification = onNotification;
         this.onExit = onExit;
-        List<String> command = new ArrayList<>(List.of("nvim", "--embed"));
-        command.addAll(nvimArgs);
-        process = new ProcessBuilder(command)
+        List<String> args = new ArrayList<>(List.of("--embed"));
+        args.addAll(nvimArgs);
+        process = binary.process(args)
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start();
         packer = MessagePack.newDefaultPacker(new BufferedOutputStream(process.getOutputStream()));
@@ -131,6 +132,12 @@ final class NvimRpc {
         } finally {
             closed = true;
             writer.shutdown();
+            try {
+                // It may still be tidying up, such as by deleting its swap files.
+                process.waitFor(2, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
             process.destroy();
             IOException gone = new IOException("nvim has exited");
             pending.values().forEach(f -> f.completeExceptionally(gone));

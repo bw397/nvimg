@@ -8,7 +8,8 @@ runs your real Neovim, so your config, plugins and colorscheme all work as they 
 ## Features
 
 - **Real tabs.** The tab bar shows Neovim's own tab pages. Click to switch, **×** to close, **+** for
-  a new one, or use `:tabnew` and `gt` as usual.
+  a new one, or use `:tabnew` and `gt` as usual. A **●** marks a tab with unsaved changes. **×** closes the
+  tab's files as well, asking first if any are unsaved.
 - **File explorer.** Shows where the current file is in its Git repository, or in your home directory
   if it isn't in one. Double-click a file to open it in a tab. Drag the edge to change the width.
 - **Neovim's highlighting.** Syntax, Tree-sitter, language server diagnostics and colorschemes. The
@@ -25,7 +26,7 @@ Splits and light themes work too:
 
 You need:
 
-- Neovim on your `PATH` (developed with 0.12)
+- Neovim 0.10.4 or later on your `PATH`; if it isn't there, nvimg offers to install it
 - Java 21 or later to run it; Gradle downloads a JDK to build with if it needs one
 
 Build it, then link it into a directory on your `PATH`:
@@ -77,6 +78,9 @@ The **☰** button at the end of the tab bar has:
 - **Theme…** Choose a colorscheme, previewing each as you select it. nvimg remembers your choice and
   uses it in place of the one in your Neovim config; pick **From Neovim config** to go back.
 - **Font…** Choose a font and size in the same way.
+- **Neovim version…** Use the Neovim on your `PATH` or one that nvimg installs from
+  [Neovim's releases](https://github.com/neovim/neovim/releases), which you can upgrade or downgrade.
+  It switches at once, reopening your tabs, and asks first if you have unsaved changes.
 - **Edit Neovim settings.** Opens your Neovim config file in a tab.
 - **About nvimg.** Versions, and where Neovim, its config file and nvimg's own settings are.
 - **Quit.** Asks first if you have unsaved changes.

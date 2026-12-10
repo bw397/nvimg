@@ -2,6 +2,8 @@ package com.github.bw397;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +19,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
@@ -43,16 +45,6 @@ public final class NvimgApplication extends Application {
     /** JavaFX reports this much scrolling for one notch of a mouse wheel. */
     private static final double WHEEL_NOTCH = 40;
 
-    /** The last tab can't be closed on its own, so closing it quits, as with {@code :quit}. */
-    private static final String CLOSE_TAB = """
-            local tab = ...
-            if #vim.api.nvim_list_tabpages() == 1 then
-              vim.cmd('confirm qall')
-            elseif vim.api.nvim_tabpage_is_valid(tab) then
-              vim.cmd('confirm tabclose ' .. vim.api.nvim_tabpage_get_number(tab))
-            end
-            """;
-
     /** Set before launch, as JavaFX does the instantiating. */
     static Optional<SingleInstance> singleInstance = Optional.empty();
 
@@ -65,7 +57,13 @@ public final class NvimgApplication extends Application {
     private final MenuButton menu = new MenuButton("☰");
     private Stage stage;
     private WindowState windowState;
-    private NvimRpc nvim;
+    private NvimBinary binary;
+    /** Changes only on the FX thread, when switching to another nvim. */
+    private volatile NvimRpc nvim;
+    private List<String> nvimArgs;
+    /** The arguments for the nvim to start when this one quits, or null to quit too. */
+    private List<String> nextArgs;
+    private boolean listening;
     private GridView grid;
     private TabBar tabBar;
     private FileExplorer explorer;
@@ -77,19 +75,8 @@ public final class NvimgApplication extends Application {
     @Override
     public void start(Stage stage) {
         this.stage = stage;
-        try {
-            nvim = new NvimRpc(nvimArgs(getParameters().getRaw()), this::onNotification,
-                    () -> Platform.runLater(Platform::exit));
-            // Before a UI attaches, so before nvim starts up.
-            nvim.notify("nvim_exec_lua", NvimRpc.script("theme.lua"),
-                    List.of("start", ThemeDialog.saved()));
-            nvim.notify("nvim_exec_lua", NvimRpc.script("font.lua"),
-                    List.of("start", FontDialog.saved()));
-            nvim.notify("nvim_exec_lua", NvimRpc.script("current_file.lua"), List.of());
-        } catch (IOException e) {
-            new Alert(Alert.AlertType.ERROR,
-                    "Could not start nvim. Is it installed and on your PATH?\n\n" + e.getMessage())
-                    .showAndWait();
+        nvimArgs = nvimArgs(getParameters().getRaw());
+        if (!startNvim()) {
             Platform.exit();
             return;
         }
@@ -97,7 +84,7 @@ public final class NvimgApplication extends Application {
         grid = new GridView(screen, this::resizeNvim);
         tabBar = new TabBar(
                 handle -> call("nvim_set_current_tabpage", handle),
-                handle -> call("nvim_exec_lua", CLOSE_TAB, List.of(handle)),
+                handle -> callScript("close_tab.lua", handle),
                 () -> call("nvim_command", "tabnew"));
         tabBar.getChildren().add(createMenu());
         explorer = new FileExplorer(root.widthProperty(),
@@ -144,6 +131,52 @@ public final class NvimgApplication extends Application {
         windowState.track();
     }
 
+    /** Returns false if there's no nvim to start and the user would rather quit. */
+    private boolean startNvim() {
+        // Or closing the dialog would count as closing the last window, which quits.
+        Platform.setImplicitExit(false);
+        try {
+            while (true) {
+                binary = NvimBinary.chosen();
+                try {
+                    connect();
+                    return true;
+                } catch (IOException e) {
+                    NvimDialog dialog = new NvimDialog(null, problem(e));
+                    dialog.setResizable(true);
+                    if (dialog.showAndWait().orElse(null) != ButtonType.OK) {
+                        return false;
+                    }
+                }
+            }
+        } finally {
+            Platform.setImplicitExit(true);
+        }
+    }
+
+    private String problem(IOException e) {
+        if (binary.managed()) {
+            return NvimBinary.installedVersion().isEmpty()
+                    ? "The Neovim that nvimg installed is missing."
+                    : "Could not start the Neovim that nvimg installed: " + e.getMessage();
+        }
+        return NvimBinary.findOnPath().isEmpty()
+                ? "Neovim was not found. nvimg can install it for you, from Neovim's releases on "
+                        + "GitHub."
+                : "Could not start Neovim: " + e.getMessage();
+    }
+
+    private void connect() throws IOException {
+        nvim = new NvimRpc(binary, nvimArgs, this::onNotification,
+                () -> Platform.runLater(this::onNvimExit));
+        // Before a UI attaches, so before nvim starts up.
+        nvim.notify("nvim_exec_lua", NvimRpc.script("theme.lua"),
+                List.of("start", ThemeDialog.saved()));
+        nvim.notify("nvim_exec_lua", NvimRpc.script("font.lua"),
+                List.of("start", FontDialog.saved()));
+        nvim.notify("nvim_exec_lua", NvimRpc.script("current_file.lua"), List.of());
+    }
+
     // ---- Menu ----
 
     private MenuButton createMenu() {
@@ -151,13 +184,15 @@ public final class NvimgApplication extends Application {
         theme.setOnAction(e -> showThemes());
         MenuItem font = new MenuItem("Font…");
         font.setOnAction(e -> showFonts());
+        MenuItem version = new MenuItem("Neovim version…");
+        version.setOnAction(e -> showVersions());
         MenuItem settings = new MenuItem("Edit Neovim settings");
         settings.setOnAction(e -> editSettings());
         MenuItem about = new MenuItem("About nvimg");
         about.setOnAction(e -> showAbout());
         MenuItem quit = new MenuItem("Quit");
         quit.setOnAction(e -> quit());
-        menu.getItems().addAll(theme, font, settings, new SeparatorMenuItem(),
+        menu.getItems().addAll(theme, font, version, settings, new SeparatorMenuItem(),
                 about, new SeparatorMenuItem(), quit);
         menu.getStyleClass().add("app-menu");
         menu.setFocusTraversable(false);
@@ -187,6 +222,67 @@ public final class NvimgApplication extends Application {
         show(dialog);
         callScript("font.lua", "get").thenAccept(
                 fonts -> Platform.runLater(() -> dialog.setFonts((Map<?, ?>) fonts)));
+    }
+
+    private void showVersions() {
+        NvimDialog dialog = new NvimDialog(binary, "");
+        dialog.resultProperty().addListener((obs, old, result) -> {
+            if (result == ButtonType.OK && !NvimBinary.chosen().equals(binary)) {
+                switchNvim();
+            }
+        });
+        show(dialog);
+    }
+
+    /** Restarts with the chosen nvim, with the same tabs. Asks first if there are unsaved changes. */
+    private void switchNvim() {
+        Path session;
+        try {
+            session = Files.createTempFile("nvimg-session", ".vim");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        session.toFile().deleteOnExit();
+        List<String> args = argsWithSession(getParameters().getRaw(), session.toString());
+        callScript("save_session.lua", session.toString()).thenRun(() -> Platform.runLater(() -> {
+            nextArgs = args;
+            NvimRpc quitting = nvim;
+            call("nvim_command", "confirm qall").whenComplete((result, error) -> {
+                if (!quitting.isClosed()) { // It was cancelled.
+                    Platform.runLater(() -> nextArgs = null);
+                }
+            });
+        }));
+    }
+
+    /** The arguments to restart with, given the original ones. */
+    static List<String> argsWithSession(List<String> args, String session) {
+        if (args.contains("-d")) {
+            return args; // Sessions don't remember diffs.
+        }
+        List<String> result = new ArrayList<>(List.of("-S", session));
+        // The session has the files, but not any options.
+        if (App.filesOnly(args.toArray(String[]::new)).isEmpty()) {
+            result.addAll(args);
+        }
+        return result;
+    }
+
+    private void onNvimExit() {
+        if (nextArgs == null) {
+            Platform.exit();
+            return;
+        }
+        nvimArgs = nvimArgs(nextArgs);
+        nextArgs = null;
+        if (!startNvim()) {
+            Platform.exit();
+            return;
+        }
+        screen.restart();
+        int cols = attachedCols;
+        attachedCols = 0;
+        resizeNvim(cols, attachedRows);
     }
 
     private void editSettings() {
@@ -251,6 +347,9 @@ public final class NvimgApplication extends Application {
         }
         grid.applyGuiFont(screen.guiFont());
         tabBar.update(screen.tabs(), screen.currentTab());
+        if (screen.takeTabsUpdated()) {
+            updateModifiedTabs();
+        }
         stage.setTitle(screen.title().isEmpty() ? "nvimg" : screen.title());
         if (themedBackground != screen.defaultBackground()) {
             // The standard JavaFX theme derives all of its colours from this one.
@@ -259,6 +358,14 @@ public final class NvimgApplication extends Application {
             root.requestLayout();
         }
         Platform.requestNextPulse();
+    }
+
+    /** nvim reports its tabs when one becomes modified or is saved, but not which one. */
+    private void updateModifiedTabs() {
+        callScript("modified_tabs.lua").thenAccept(tabs -> Platform.runLater(() -> {
+            tabBar.setModified((List<?>) tabs);
+            tabBar.update(screen.tabs(), screen.currentTab());
+        }));
     }
 
     // ---- To nvim ----
@@ -272,7 +379,7 @@ public final class NvimgApplication extends Application {
                     Map.of("rgb", true, "ext_linegrid", true, "ext_tabline", true))
                     .whenComplete((result, error) -> {
                         if (error == null) {
-                            singleInstance.ifPresent(i -> i.listen(this::openFiles));
+                            Platform.runLater(this::listen);
                         } else if (!nvim.isClosed()) {
                             error.printStackTrace();
                         }
@@ -283,6 +390,13 @@ public final class NvimgApplication extends Application {
         }
         attachedCols = cols;
         attachedRows = rows;
+    }
+
+    private void listen() {
+        if (!listening) {
+            listening = true;
+            singleInstance.ifPresent(i -> i.listen(this::openFiles));
+        }
     }
 
     /** Takes the files of a later launch. Called on another thread. */

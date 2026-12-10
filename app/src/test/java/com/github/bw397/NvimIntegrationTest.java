@@ -1,7 +1,9 @@
 package com.github.bw397;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -11,6 +13,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -33,7 +36,7 @@ class NvimIntegrationTest {
         Path file = Files.writeString(dir.resolve("Hello.java"),
                 "public class Hello {\n    String s = \"text\"; // note\n}\n");
         try {
-            nvim = new NvimRpc(List.of("--clean", "-n", file.toString()),
+            nvim = new NvimRpc(NvimBinary.SYSTEM, List.of("--clean", "-n", file.toString()),
                     (method, params) -> redraws.add(params), () -> {});
         } catch (IOException e) {
             assumeTrue(false, "nvim is not installed");
@@ -86,6 +89,121 @@ class NvimIntegrationTest {
         long first = screen.tabs().get(0).handle();
         nvim.request("nvim_set_current_tabpage", first).get(10, TimeUnit.SECONDS);
         await(() -> screen.currentTab() == first);
+    }
+
+    /** As the window does: asks which tabs are modified whenever nvim reports its tabs. */
+    private void awaitModifiedTabs(Object... expected) throws Exception {
+        List<?> modified = null;
+        while (!List.of(expected).equals(modified)) {
+            await(screen::takeTabsUpdated);
+            modified = (List<?>) run("modified_tabs.lua");
+        }
+    }
+
+    @Test
+    void modifiedTabsAreReported() throws Exception {
+        awaitModifiedTabs();
+        long first = screen.currentTab();
+        input("ix");
+        awaitModifiedTabs(first);
+        input("<Esc>:tabnew<CR>");
+        await(() -> screen.tabs().size() == 2);
+        long second = screen.currentTab();
+        input("iy");
+        awaitModifiedTabs(first, second);
+        input("<Esc>:1tabdo write<CR>:2tabnext<CR>");
+        awaitModifiedTabs(second);
+        // From another tab, and by undoing.
+        nvim.request("nvim_command", "call setbufline(1, 1, 'z')").get(10, TimeUnit.SECONDS);
+        awaitModifiedTabs(first, second);
+        input("u");
+        awaitModifiedTabs(first);
+        // Asking mustn't itself lead nvim to report its tabs, or it would never stop.
+        for (int i = 0; i < 4; i++) {
+            screen.takeTabsUpdated();
+            run("modified_tabs.lua");
+            Thread.sleep(200);
+            for (List<?> params; (params = redraws.poll()) != null; ) {
+                screen.apply(params);
+            }
+        }
+        assertFalse(screen.takeTabsUpdated());
+    }
+
+    private Object eval(String expression) throws Exception {
+        return nvim.request("nvim_eval", expression).get(10, TimeUnit.SECONDS);
+    }
+
+    /** Opens a.txt in a second tab, changes it, and has it closed. Returns the file. */
+    private Path closeChangedTab() throws Exception {
+        Path file = dir.resolve("a.txt");
+        run("open_files.lua", List.of(file.toString()));
+        await(() -> screen.tabs().size() == 2);
+        nvim.request("nvim_command", "call setline(1, 'x') | tabfirst").get(10, TimeUnit.SECONDS);
+        nvim.request("nvim_exec_lua", NvimRpc.script("close_tab.lua"),
+                List.of(screen.tabs().get(1).handle())); // Waits for an answer.
+        await(() -> lastLine().startsWith("[Y]es"));
+        return file;
+    }
+
+    @Test
+    void closingATabClosesItsBuffers() throws Exception {
+        for (String name : List.of("a.txt", "b.txt")) {
+            run("open_files.lua", List.of(dir.resolve(name).toString()));
+        }
+        nvim.request("nvim_command", "split c.txt | split").get(10, TimeUnit.SECONDS);
+        nvim.request("nvim_command", "exe 'edit' fnameescape('" + dir.resolve("Hello.java") + "')")
+                .get(10, TimeUnit.SECONDS);
+        await(() -> screen.tabs().size() == 3);
+        run("close_tab.lua", screen.tabs().get(2).handle());
+        await(() -> screen.tabs().size() == 2);
+        assertEquals(0L, eval("buflisted('" + dir.resolve("b.txt") + "')"));
+        assertEquals(0L, eval("buflisted('c.txt')"));
+        assertEquals(1L, eval("buflisted('" + dir.resolve("a.txt") + "')"));
+        // This one is in the first tab too.
+        assertEquals(1L, eval("bufloaded('" + dir.resolve("Hello.java") + "')"));
+    }
+
+    @Test
+    void closingATabCanSaveChanges() throws Exception {
+        Path file = closeChangedTab();
+        input("y");
+        await(() -> screen.tabs().size() == 1);
+        assertEquals("x\n", Files.readString(file));
+        assertEquals(0L, eval("buflisted('" + file + "')"));
+    }
+
+    @Test
+    void closingATabCanDiscardChanges() throws Exception {
+        Path file = closeChangedTab();
+        input("n");
+        await(() -> screen.tabs().size() == 1);
+        assertFalse(Files.exists(file));
+        assertEquals(0L, eval("buflisted('" + file + "')"));
+    }
+
+    @Test
+    void closingATabCanBeCancelled() throws Exception {
+        Path file = closeChangedTab();
+        input("c");
+        await(() -> !lastLine().startsWith("[Y]es"));
+        assertEquals(2L, eval("tabpagenr('$')"));
+        assertEquals("x", eval("getbufline('" + file + "', 1)[0]"));
+    }
+
+    @Test
+    void closingATabThatCannotBeSavedLeavesIt() throws Exception {
+        nvim.request("nvim_command", "tabnew | call setline(1, 'x')").get(10, TimeUnit.SECONDS);
+        await(() -> screen.tabs().size() == 2);
+        var closing = nvim.request("nvim_exec_lua", NvimRpc.script("close_tab.lua"),
+                List.of(screen.currentTab()));
+        await(() -> lastLine().startsWith("[Y]es"));
+        input("y"); // It has no name to save it as.
+        ExecutionException e = assertThrows(ExecutionException.class,
+                () -> closing.get(10, TimeUnit.SECONDS));
+        assertTrue(e.getMessage().contains("E32"), e.getMessage());
+        assertEquals(2L, eval("tabpagenr('$')"));
+        assertEquals("x", eval("getline(1)"));
     }
 
     private void input(String keys) throws Exception {
@@ -154,7 +272,7 @@ class NvimIntegrationTest {
     void userConfigCanOverrideTheArrows() throws Exception {
         nvim.close();
         redraws.clear();
-        nvim = new NvimRpc(List.of("--clean", "-n", "-c", "cnoremap <Down> mine"),
+        nvim = new NvimRpc(NvimBinary.SYSTEM, List.of("--clean", "-n", "-c", "cnoremap <Down> mine"),
                 (method, params) -> redraws.add(params), () -> {});
         nvim.request("nvim_ui_attach", 80, 20,
                 Map.of("rgb", true, "ext_linegrid", true, "ext_tabline", true))
@@ -165,12 +283,15 @@ class NvimIntegrationTest {
 
     @Test
     void sidewaysArrowsAreSafeInOtherCompletions() throws Exception {
+        // Which there are depends on the version of nvim.
+        List<?> names = (List<?>) nvim.request("nvim_call_function", "getcompletion",
+                List.of("", "color")).get(10, TimeUnit.SECONDS);
         input(":let g:x = 1<CR>:colorscheme <Tab>");
-        awaitCommandLine(":colorscheme blue");
+        awaitCommandLine(":colorscheme " + names.get(0));
         input("<Right>");
-        awaitCommandLine(":colorscheme catppuccin");
+        awaitCommandLine(":colorscheme " + names.get(1));
         input("<Left>");
-        awaitCommandLine(":colorscheme blue");
+        awaitCommandLine(":colorscheme " + names.get(0));
     }
 
     @Test
@@ -189,7 +310,7 @@ class NvimIntegrationTest {
     private void restartWithTheme(String theme) throws Exception {
         nvim.close();
         redraws.clear();
-        nvim = new NvimRpc(List.of("--clean", "-n", "--cmd", "set background=dark",
+        nvim = new NvimRpc(NvimBinary.SYSTEM, List.of("--clean", "-n", "--cmd", "set background=dark",
                 "-c", "colorscheme habamax"), (method, params) -> redraws.add(params), () -> {});
         theme("start", theme);
         nvim.request("nvim_ui_attach", 80, 20,
@@ -231,7 +352,7 @@ class NvimIntegrationTest {
     private void restartWithFont(String font) throws Exception {
         nvim.close();
         redraws.clear();
-        nvim = new NvimRpc(List.of("--clean", "-n", "-c", "set guifont=Config\\ Font:h9"),
+        nvim = new NvimRpc(NvimBinary.SYSTEM, List.of("--clean", "-n", "-c", "set guifont=Config\\ Font:h9"),
                 (method, params) -> redraws.add(params), () -> {});
         run("font.lua", "start", font);
         nvim.request("nvim_ui_attach", 80, 20,
@@ -272,7 +393,7 @@ class NvimIntegrationTest {
         nvim.close();
         String first = dir.resolve("Hello.java").toString();
         String second = dir.resolve("other file.txt").toString();
-        nvim = new NvimRpc(List.of("--clean", "-n", first), (method, params) -> {
+        nvim = new NvimRpc(NvimBinary.SYSTEM, List.of("--clean", "-n", first), (method, params) -> {
             if (method.equals("nvimg_file")) {
                 files.add(params);
             }
@@ -302,6 +423,40 @@ class NvimIntegrationTest {
                 return;
             }
         }
+    }
+
+    @Test
+    void sessionBringsBackTabs() throws Exception {
+        String other = dir.resolve("other # file.txt").toString();
+        run("open_files.lua", List.of(other));
+        nvim.request("nvim_command", "write | tabprevious | 2 | split").get(10, TimeUnit.SECONDS);
+        String session = dir.resolve("my session.vim").toString();
+        run("save_session.lua", session);
+        nvim.close();
+        redraws.clear();
+
+        nvim = new NvimRpc(NvimBinary.SYSTEM, NvimgApplication.nvimArgs(
+                NvimgApplication.argsWithSession(List.of("--clean", "-n"), session)),
+                (method, params) -> redraws.add(params), () -> {});
+        nvim.request("nvim_ui_attach", 80, 20,
+                Map.of("rgb", true, "ext_linegrid", true, "ext_tabline", true))
+                .get(10, TimeUnit.SECONDS);
+        await(() -> screen.rows() == 20 && screen.tabs().size() == 2);
+        assertEquals(List.of("Hello.java", "other # file.txt"),
+                screen.tabs().stream().map(tab -> TabBar.label(tab.name())).toList());
+        assertEquals(2L, nvim.request("nvim_call_function", "winnr", List.of("$"))
+                .get(10, TimeUnit.SECONDS));
+        assertEquals(2L, nvim.request("nvim_call_function", "line", List.of("."))
+                .get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void restartKeepsOptionsButNotFiles() {
+        assertEquals(List.of("-S", "s"), NvimgApplication.argsWithSession(List.of("a.txt"), "s"));
+        assertEquals(List.of("-S", "s", "-n", "a.txt"),
+                NvimgApplication.argsWithSession(List.of("-n", "a.txt"), "s"));
+        assertEquals(List.of("-d", "a", "b"),
+                NvimgApplication.argsWithSession(List.of("-d", "a", "b"), "s"));
     }
 
     @Test

@@ -34,6 +34,7 @@ final class Screen {
 
     private List<TabInfo> tabs = List.of();
     private long currentTab;
+    private boolean tabsUpdated;
     private String title = "";
     private String guiFont = "";
 
@@ -76,6 +77,19 @@ final class Screen {
         boolean result = flushed;
         flushed = false;
         return result;
+    }
+
+    /** Whether nvim has reported its tabs since the last call. */
+    boolean takeTabsUpdated() {
+        boolean result = tabsUpdated;
+        tabsUpdated = false;
+        return result;
+    }
+
+    /** Forgets what a new nvim won't say it has changed. */
+    void restart() {
+        busy = false;
+        modeIndex = 0;
     }
 
     /** Applies the parameters of one {@code redraw} notification. */
@@ -130,6 +144,7 @@ final class Screen {
                 markCursorDirty();
             }
             case "tabline_update" -> {
+                tabsUpdated = true;
                 currentTab = (Long) a.get(0);
                 tabs = ((List<?>) a.get(1)).stream()
                         .map(tab -> (Map<?, ?>) tab)

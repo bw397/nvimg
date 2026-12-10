@@ -26,6 +26,7 @@ dependencies {
     for (module in listOf("base", "graphics", "controls")) {
         implementation("org.openjfx:javafx-$module:${libs.versions.javafx.get()}:$javafxPlatform@jar")
     }
+    implementation(libs.gson)
     implementation(libs.msgpack.core)
 
     testImplementation(libs.junit.jupiter)

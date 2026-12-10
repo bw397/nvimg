@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.LongConsumer;
 import java.util.stream.Collectors;
 import javafx.scene.control.Button;
@@ -21,6 +22,8 @@ final class TabBar extends HBox {
     private final TabPane pane = new TabPane();
     private final Map<Long, Tab> tabsByHandle = new HashMap<>();
     private final LongConsumer onClose;
+    /** The handles of tabs with unsaved changes. */
+    private Set<Object> modified = Set.of();
     private boolean updating;
 
     TabBar(LongConsumer onSelect, LongConsumer onClose, Runnable onNew) {
@@ -60,8 +63,9 @@ final class TabBar extends HBox {
             for (int i = 0; i < tabs.size(); i++) {
                 String name = infos.get(i).name();
                 Tab tab = tabs.get(i);
-                if (!Objects.equals(tab.getText(), label(name))) {
-                    tab.setText(label(name));
+                String text = (modified.contains(infos.get(i).handle()) ? "● " : "") + label(name);
+                if (!Objects.equals(tab.getText(), text)) {
+                    tab.setText(text);
                 }
                 if (tab.getTooltip() == null || !tab.getTooltip().getText().equals(name)) {
                     tab.setTooltip(new Tooltip(name));
@@ -74,6 +78,11 @@ final class TabBar extends HBox {
         } finally {
             updating = false;
         }
+    }
+
+    /** Which tabs, by handle, to mark as having unsaved changes at the next {@link #update}. */
+    void setModified(List<?> handles) {
+        modified = Set.copyOf(handles);
     }
 
     private Tab createTab(long handle) {

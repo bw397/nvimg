@@ -31,6 +31,9 @@ In `app/src/main/java/com/github/bw397/`:
 | `SingleInstance` | File lock + Unix socket, per `DISPLAY`, in `$XDG_RUNTIME_DIR` |
 | `NvimgApplication` | Main window; wires everything; keyboard and mouse |
 | `NvimRpc` | nvim process and msgpack-RPC |
+| `NvimBinary` | Which nvim to run: the system's, or a managed one that nvimg installed |
+| `NvimRelease` | Lists Neovim's GitHub releases and installs them |
+| `NvimDialog` | Chooses between those; opens by itself if there's no nvim |
 | `Screen`, `Highlight` | Model of nvim's UI events; no JavaFX, so unit-testable |
 | `GridView` | Draws the grid on a `Canvas` |
 | `TabBar` | Tab bar |
@@ -43,7 +46,8 @@ In `app/src/main/java/com/github/bw397/`:
 In `app/src/main/resources/com/github/bw397/`: `completion.lua` (command-line arrow keys),
 `open_files.lua` (files from a later launch or the explorer), `current_file.lua` (tells the explorer
 the current file), `theme.lua`, `font.lua` and `about.lua` (for the
-dialogs), `config_file.lua`,
+dialogs), `config_file.lua`, `save_session.lua`,
+`modified_tabs.lua` and `close_tab.lua` (for the tab bar),
 `version.properties` (filled in by Gradle), `nvimg.css`.
 
 ## Constraints and gotchas
@@ -54,6 +58,10 @@ dialogs), `config_file.lua`,
   before that so the user's config can override it. Keep it that way for any default mapping. The
   theme and font chosen in the GUI are different: `theme.lua` and `font.lua` apply them on `VimEnter`,
   over the config's own.
+- **Managed nvim:** each version has its own directory, as a running nvim still reads its runtime files
+  after another is installed. Our Lua must work on every version offered (`NvimRelease.OLDEST` on).
+- **Switching nvim** replaces `NvimgApplication.nvim` while the window stays open, so don't keep a
+  reference to it. The tabs go across in a session file (`save_session.lua`).
 - **nvim may be blocked** at a prompt, so a request can go unanswered indefinitely. `nvim_input` still
   works then.
 - **No `org.openjfx.javafxplugin`:** 0.1.0 breaks with the configuration cache, which is on.
@@ -83,7 +91,7 @@ xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
   nvim --server /some/scratch/s.sock --remote-expr "timer_start(50,{->execute(\"qall!\")})"; wait'
 ```
 
-- Set `java.util.prefs.userRoot`, or the test overwrites the user's saved window position, theme and font.
+- Set `java.util.prefs.userRoot` (and `XDG_DATA_HOME`, if installing an nvim), or the test overwrites the user's saved window position, theme and font.
 - Don't run it on the user's own display (`:0`): file-only launches would open in their window.
 - Xvfb has no window manager. For placement or focus, test under headless mutter:
   `dbus-run-session -- mutter --headless --wayland --wayland-display wl-test --virtual-monitor 1920x1080 -- CMD`
