@@ -1,31 +1,44 @@
--- Closes a tab and the buffers in it, except those also on show in another tab. Asks first about
--- unsaved changes, and if cancelled leaves everything as it was.
-local tab = ...
+-- Closes a tab, or just a window in it if one's given and there are others. Also closes the buffers
+-- in it, except those also on show elsewhere. Asks first about unsaved changes, and if cancelled
+-- leaves everything as it was.
+local tab, window = ...
 
 if not vim.api.nvim_tabpage_is_valid(tab) then
   return
 end
+local function is_floating(win)
+  return vim.api.nvim_win_get_config(win).relative ~= ''
+end
+if window and is_floating(window) then
+  vim.api.nvim_win_close(window, false)
+  return
+end
+local windows = vim.tbl_filter(function(win)
+  return not is_floating(win)
+end, vim.api.nvim_tabpage_list_wins(tab))
+if #windows == 1 then
+  window = nil
+end
 -- The last tab can't be closed on its own, so closing it quits, as with :quit.
-if #vim.api.nvim_list_tabpages() == 1 then
+if not window and #vim.api.nvim_list_tabpages() == 1 then
   vim.cmd('confirm qall')
   return
 end
 
-local function buffers(of)
-  local result = {}
-  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(of)) do
-    result[vim.api.nvim_win_get_buf(win)] = true
+local closing, staying = {}, {}
+for _, win in ipairs(vim.api.nvim_list_wins()) do
+  local buf = vim.api.nvim_win_get_buf(win)
+  local closes
+  if window then
+    closes = win == window
+  else
+    closes = vim.api.nvim_win_get_tabpage(win) == tab
   end
-  return result
+  local set = closes and closing or staying
+  set[buf] = true
 end
-
-local closing = buffers(tab)
-for _, other in ipairs(vim.api.nvim_list_tabpages()) do
-  if other ~= tab then
-    for buf in pairs(buffers(other)) do
-      closing[buf] = nil
-    end
-  end
+for buf in pairs(staying) do
+  closing[buf] = nil
 end
 for buf in pairs(closing) do
   if not vim.bo[buf].buflisted then
@@ -68,7 +81,11 @@ for buf in vim.spairs(closing) do
   end
 end
 
-vim.cmd(('tabclose! %d'):format(vim.api.nvim_tabpage_get_number(tab)))
+if window then
+  vim.api.nvim_win_close(window, true)
+else
+  vim.cmd(('tabclose! %d'):format(vim.api.nvim_tabpage_get_number(tab)))
+end
 for buf in pairs(closing) do
   -- It may have gone along with its window.
   if vim.api.nvim_buf_is_valid(buf) then

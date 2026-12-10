@@ -39,6 +39,7 @@ In `app/src/main/java/com/github/bw397/`:
 | `TabBar` | Tab bar |
 | `FileExplorer`, `FileItem` | File tree on the left; its selection follows nvim's current file |
 | `ChooserDialog` | Base of `ThemeDialog` and `FontDialog`: live preview; remembers the choice in `java.util.prefs` |
+| `DiffWindow` | Coloured diff, from a tab's right-click menu |
 | `AboutDialog` | Versions and paths |
 | `Keys` | JavaFX key events → nvim key notation |
 | `WindowState` | Saves and restores window position and explorer width (`java.util.prefs`) |
@@ -47,15 +48,15 @@ In `app/src/main/resources/com/github/bw397/`: `completion.lua` (command-line ar
 `open_files.lua` (files from a later launch or the explorer), `current_file.lua` (tells the explorer
 the current file), `theme.lua`, `font.lua` and `about.lua` (for the
 dialogs), `config_file.lua`, `save_session.lua`,
-`modified_tabs.lua` and `close_tab.lua` (for the tab bar),
+`modified_tabs.lua` and `close.lua` (for the tab bar and Ctrl-W), `keys.lua` (Ctrl-S, W and Q), `diff.lua`,
 `version.properties` (filled in by Gradle), `nvimg.css`.
 
 ## Constraints and gotchas
 
 - **Threads:** `Screen` and all JavaFX objects are FX-thread only. `NvimRpc` callbacks, and request
   futures, complete on the reader thread. Never block the FX thread waiting for nvim.
-- **Startup order:** nvim loads the user's config only after `nvim_ui_attach`. `completion.lua` is sent
-  before that so the user's config can override it. Keep it that way for any default mapping. The
+- **Startup order:** nvim loads the user's config only after `nvim_ui_attach`. `completion.lua` and
+  `keys.lua` are sent before that so the user's config can override them. Keep it that way for any default mapping. The
   theme and font chosen in the GUI are different: `theme.lua` and `font.lua` apply them on `VimEnter`,
   over the config's own.
 - **Managed nvim:** each version has its own directory, as a running nvim still reads its runtime files

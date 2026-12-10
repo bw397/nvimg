@@ -138,3 +138,24 @@
 .file-explorer .edge:hover, .file-explorer .edge:pressed {
     -fx-background-color: -selected;
 }
+
+.diff .list-view {
+    -fx-background-insets: 0;
+    -fx-padding: 0.5em 0;
+}
+
+.diff .list-cell {
+    -fx-background: -fx-base;
+    -fx-background-color: -fx-base;
+    -fx-padding: 0 0.7em;
+}
+
+.diff .list-cell:filled:selected {
+    -fx-background-color: ladder(-fx-base, derive(-fx-base, 40%) 49%, derive(-fx-base, -20%) 50%);
+}
+
+.diff .buttons {
+    -fx-spacing: 0.7em;
+    -fx-padding: 0.7em;
+    -fx-alignment: center-right;
+}

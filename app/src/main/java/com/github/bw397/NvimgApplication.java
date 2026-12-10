@@ -5,6 +5,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -13,6 +14,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.LongConsumer;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
@@ -44,6 +46,9 @@ public final class NvimgApplication extends Application {
     private static final double TEXT_PADDING = 8;
     /** JavaFX reports this much scrolling for one notch of a mouse wheel. */
     private static final double WHEEL_NOTCH = 40;
+
+    /** Arguments that have nvim do what keys.lua defines. */
+    static final List<String> MAP_KEYS = List.of("--cmd", "lua _nvimg_map_keys()");
 
     /** Set before launch, as JavaFX does the instantiating. */
     static Optional<SingleInstance> singleInstance = Optional.empty();
@@ -84,8 +89,9 @@ public final class NvimgApplication extends Application {
         grid = new GridView(screen, this::resizeNvim);
         tabBar = new TabBar(
                 handle -> call("nvim_set_current_tabpage", handle),
-                handle -> callScript("close_tab.lua", handle),
-                () -> call("nvim_command", "tabnew"));
+                handle -> callScript("close.lua", handle),
+                () -> call("nvim_command", "tabnew"),
+                tabMenu());
         tabBar.getChildren().add(createMenu());
         explorer = new FileExplorer(root.widthProperty(),
                 file -> callScript("open_files.lua", List.of(file.getPath())));
@@ -167,7 +173,9 @@ public final class NvimgApplication extends Application {
     }
 
     private void connect() throws IOException {
-        nvim = new NvimRpc(binary, nvimArgs, this::onNotification,
+        List<String> args = new ArrayList<>(MAP_KEYS);
+        args.addAll(nvimArgs);
+        nvim = new NvimRpc(binary, args, this::onNotification,
                 () -> Platform.runLater(this::onNvimExit));
         // Before a UI attaches, so before nvim starts up.
         nvim.notify("nvim_exec_lua", NvimRpc.script("theme.lua"),
@@ -175,6 +183,8 @@ public final class NvimgApplication extends Application {
         nvim.notify("nvim_exec_lua", NvimRpc.script("font.lua"),
                 List.of("start", FontDialog.saved()));
         nvim.notify("nvim_exec_lua", NvimRpc.script("current_file.lua"), List.of());
+        nvim.notify("nvim_exec_lua", NvimRpc.script("keys.lua"),
+                List.of(NvimRpc.script("close.lua")));
     }
 
     // ---- Menu ----
@@ -293,6 +303,22 @@ public final class NvimgApplication extends Application {
     /** nvim prompts if there are unsaved changes, and we close when it exits. */
     private void quit() {
         call("nvim_command", "confirm qall");
+    }
+
+    private Map<String, LongConsumer> tabMenu() {
+        Map<String, LongConsumer> items = new LinkedHashMap<>(); // In this order.
+        items.put("Diff to saved", tab -> showDiff("diff to saved", tab, "saved"));
+        items.put("Git diff", tab -> showDiff("Git diff", tab, "git"));
+        return items;
+    }
+
+    private void showDiff(String title, long tab, String against) {
+        callScript("diff.lua", tab, against).thenAccept(result -> Platform.runLater(() -> {
+            Map<?, ?> diff = (Map<?, ?>) result;
+            new DiffWindow(title, diff,
+                    action -> request("diff.lua", diff.get("buffer"), against, action, diff.get("path")),
+                    grid.font(), colors, stage.getScene().getStylesheets()).showOver(stage);
+        }));
     }
 
     /** Shows a dialog at once, as nvim may not be able to answer yet with what goes in it. */
@@ -427,15 +453,24 @@ public final class NvimgApplication extends Application {
     }
 
     private CompletableFuture<Object> callScript(String name, Object... args) {
+        return call("nvim_exec_lua", script(name), List.of(args));
+    }
+
+    /** Runs a script, leaving any error to the caller to show. */
+    private CompletableFuture<Object> request(String name, Object... args) {
+        return nvim.request("nvim_exec_lua", script(name), List.of(args));
+    }
+
+    private static String script(String name) {
         try {
-            return call("nvim_exec_lua", NvimRpc.script(name), List.of(args));
+            return NvimRpc.script(name);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     private void onKey(KeyEvent e) {
-        if (menu.isShowing()) {
+        if (menu.isShowing() || tabBar.isMenuShowing()) {
             return;
         }
         e.consume();

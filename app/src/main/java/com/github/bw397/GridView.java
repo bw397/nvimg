@@ -127,6 +127,10 @@ final class GridView extends Region {
         reportGridSize();
     }
 
+    Font font() {
+        return faces[0].font();
+    }
+
     String fontFamily() {
         return family;
     }

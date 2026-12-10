@@ -8,6 +8,8 @@ import java.util.Set;
 import java.util.function.LongConsumer;
 import java.util.stream.Collectors;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.Tooltip;
@@ -22,12 +24,17 @@ final class TabBar extends HBox {
     private final TabPane pane = new TabPane();
     private final Map<Long, Tab> tabsByHandle = new HashMap<>();
     private final LongConsumer onClose;
+    private final Map<String, LongConsumer> menuItems;
+    private ContextMenu menu;
     /** The handles of tabs with unsaved changes. */
     private Set<Object> modified = Set.of();
     private boolean updating;
 
-    TabBar(LongConsumer onSelect, LongConsumer onClose, Runnable onNew) {
+    /** @param menuItems what right-clicking a tab offers to do with it */
+    TabBar(LongConsumer onSelect, LongConsumer onClose, Runnable onNew,
+            Map<String, LongConsumer> menuItems) {
         this.onClose = onClose;
+        this.menuItems = menuItems;
         getStyleClass().add("tab-bar");
         pane.setTabClosingPolicy(TabPane.TabClosingPolicy.ALL_TABS);
         pane.setFocusTraversable(false);
@@ -88,11 +95,28 @@ final class TabBar extends HBox {
     private Tab createTab(long handle) {
         Tab tab = new Tab();
         tab.setUserData(handle);
+        tab.setContextMenu(createMenu(handle));
         tab.setOnCloseRequest(e -> {
             e.consume();
             onClose.accept(handle);
         });
         return tab;
+    }
+
+    private ContextMenu createMenu(long handle) {
+        ContextMenu result = new ContextMenu();
+        menuItems.forEach((name, action) -> {
+            MenuItem item = new MenuItem(name);
+            item.setOnAction(e -> action.accept(handle));
+            result.getItems().add(item);
+        });
+        result.setOnShowing(e -> menu = result);
+        return result;
+    }
+
+    /** Whether a tab's menu is open, so needs the keyboard. */
+    boolean isMenuShowing() {
+        return menu != null && menu.isShowing();
     }
 
     /** Just the file's name; the tooltip has the rest. */

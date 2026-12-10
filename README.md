@@ -10,6 +10,8 @@ runs your real Neovim, so your config, plugins and colorscheme all work as they 
 - **Real tabs.** The tab bar shows Neovim's own tab pages. Click to switch, **×** to close, **+** for
   a new one, or use `:tabnew` and `gt` as usual. A **●** marks a tab with unsaved changes. **×** closes the
   tab's files as well, asking first if any are unsaved.
+- **Diffs.** Right-click a tab to compare it with the saved file, or with the last Git commit, and then
+  save your changes or discard them.
 - **File explorer.** Shows where the current file is in its Git repository, or in your home directory
   if it isn't in one. Double-click a file to open it in a tab. Drag the edge to change the width.
 - **Neovim's highlighting.** Syntax, Tree-sitter, language server diagnostics and colorschemes. The
@@ -63,11 +65,18 @@ Keys go straight to Neovim, apart from these:
 | Key | Action |
 |---|---|
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> | Paste from the system clipboard |
+| <kbd>Ctrl</kbd>+<kbd>S</kbd> | Save |
+| <kbd>Ctrl</kbd>+<kbd>W</kbd> | Close the current split, or the tab if it has only one |
+| <kbd>Ctrl</kbd>+<kbd>Q</kbd> | Quit |
 | <kbd>↓</kbd> <kbd>↑</kbd> in the completion menu | Next or previous item |
 | <kbd>→</kbd> <kbd>←</kbd> in the completion menu | Into a directory, or back out |
 
 The completion menu is the one you get by pressing <kbd>Tab</kbd> on the command line. Your own
-mappings override these arrow keys.
+mappings override all of these except paste.
+
+Ctrl+S, Ctrl+W and Ctrl+Q don't apply in a terminal or on the command line. Ctrl+W replaces Neovim's
+window commands, such as `Ctrl-W h`: use `:wincmd h` instead, or get them back by putting
+`vim.keymap.del({ "n", "x", "s", "i" }, "<C-w>")` in your config.
 
 ![Choosing a file from the command line's completion menu](docs/screenshots/completion.png)
 
