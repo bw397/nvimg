@@ -223,6 +223,55 @@ class NvimIntegrationTest {
         }
     }
 
+    private Object run(String script, Object... args) throws Exception {
+        return nvim.request("nvim_exec_lua", NvimRpc.script(script), List.of(args))
+                .get(10, TimeUnit.SECONDS);
+    }
+
+    private void restartWithFont(String font) throws Exception {
+        nvim.close();
+        redraws.clear();
+        nvim = new NvimRpc(List.of("--clean", "-n", "-c", "set guifont=Config\\ Font:h9"),
+                (method, params) -> redraws.add(params), () -> {});
+        run("font.lua", "start", font);
+        nvim.request("nvim_ui_attach", 80, 20,
+                Map.of("rgb", true, "ext_linegrid", true, "ext_tabline", true))
+                .get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void chosenFontReplacesTheConfigsOwn() throws Exception {
+        restartWithFont("My Font:h12.5");
+        await(() -> screen.guiFont().equals("My Font:h12.5"));
+        assertEquals(Map.of("current", "My Font:h12.5", "config", "Config Font:h9"),
+                run("font.lua", "get"));
+        run("font.lua", "apply", "");
+        await(() -> screen.guiFont().isEmpty());
+    }
+
+    @Test
+    void withoutAChosenFontTheConfigsOwnIsKept() throws Exception {
+        restartWithFont("");
+        await(() -> screen.guiFont().equals("Config Font:h9"));
+    }
+
+    @Test
+    void configFileOpensInItsOwnTab() throws Exception {
+        String config = dir.resolve("my init.lua").toString();
+        nvim.request("nvim_call_function", "setenv", List.of("MYVIMRC", config))
+                .get(10, TimeUnit.SECONDS);
+        assertEquals(config, run("config_file.lua"));
+        run("open_files.lua", List.of(config));
+        await(() -> screen.tabs().size() == 2);
+        assertEquals(config, nvim.request("nvim_buf_get_name", 0).get(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void fontNamesSuitGuifont() {
+        assertEquals("Fira Code:h12", FontDialog.guiFont("Fira Code", 12));
+        assertEquals("Fira Code:h11.25", FontDialog.guiFont("Fira Code", 11.25));
+    }
+
     @Test
     void aboutHasNvimsDetails() throws Exception {
         Map<?, ?> info = (Map<?, ?>) nvim.request(

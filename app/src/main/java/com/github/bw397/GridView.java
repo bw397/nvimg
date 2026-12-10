@@ -127,6 +127,27 @@ final class GridView extends Region {
         reportGridSize();
     }
 
+    String fontFamily() {
+        return family;
+    }
+
+    double fontPoints() {
+        return fontSize * 72 / 96;
+    }
+
+    /** The installed fonts whose characters are all the same width. */
+    static List<String> monospacedFamilies() {
+        return Font.getFamilies().stream()
+                .filter(name -> textWidth(name, "iiii") == textWidth(name, "MMMM"))
+                .toList();
+    }
+
+    private static double textWidth(String family, String text) {
+        Text sample = new Text(text);
+        sample.setFont(Font.font(family, 100));
+        return sample.getLayoutBounds().getWidth();
+    }
+
     private static boolean isInstalled(String family) {
         return Font.getFamilies().stream().anyMatch(family::equalsIgnoreCase);
     }

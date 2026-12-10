@@ -21,6 +21,7 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.MenuButton;
 import javafx.scene.control.MenuItem;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
@@ -81,6 +82,8 @@ public final class NvimgApplication extends Application {
             // Before a UI attaches, so before nvim starts up.
             nvim.notify("nvim_exec_lua", NvimRpc.script("theme.lua"),
                     List.of("start", ThemeDialog.saved()));
+            nvim.notify("nvim_exec_lua", NvimRpc.script("font.lua"),
+                    List.of("start", FontDialog.saved()));
         } catch (IOException e) {
             new Alert(Alert.AlertType.ERROR,
                     "Could not start nvim. Is it installed and on your PATH?\n\n" + e.getMessage())
@@ -121,10 +124,9 @@ public final class NvimgApplication extends Application {
             }
         });
         stage.setOnCloseRequest(e -> {
-            // nvim prompts if there are unsaved changes, and we close when it exits.
             if (!nvim.isClosed()) {
                 e.consume();
-                call("nvim_command", "confirm qall");
+                quit();
             }
         });
         stage.setTitle("nvimg");
@@ -140,9 +142,16 @@ public final class NvimgApplication extends Application {
     private MenuButton createMenu() {
         MenuItem theme = new MenuItem("Theme…");
         theme.setOnAction(e -> showThemes());
+        MenuItem font = new MenuItem("Font…");
+        font.setOnAction(e -> showFonts());
+        MenuItem settings = new MenuItem("Edit Neovim settings");
+        settings.setOnAction(e -> editSettings());
         MenuItem about = new MenuItem("About nvimg");
         about.setOnAction(e -> showAbout());
-        menu.getItems().addAll(theme, about);
+        MenuItem quit = new MenuItem("Quit");
+        quit.setOnAction(e -> quit());
+        menu.getItems().addAll(theme, font, settings, new SeparatorMenuItem(),
+                about, new SeparatorMenuItem(), quit);
         menu.getStyleClass().add("app-menu");
         menu.setFocusTraversable(false);
         menu.setMaxHeight(Double.MAX_VALUE);
@@ -163,6 +172,24 @@ public final class NvimgApplication extends Application {
         show(dialog);
         callScript("theme.lua", "list").thenAccept(
                 themes -> Platform.runLater(() -> dialog.setThemes((Map<?, ?>) themes)));
+    }
+
+    private void showFonts() {
+        FontDialog dialog = new FontDialog(grid.fontFamily(), grid.fontPoints(),
+                font -> callScript("font.lua", "apply", font));
+        show(dialog);
+        callScript("font.lua", "get").thenAccept(
+                fonts -> Platform.runLater(() -> dialog.setFonts((Map<?, ?>) fonts)));
+    }
+
+    private void editSettings() {
+        callScript("config_file.lua").thenAccept(
+                file -> callScript("open_files.lua", List.of(file)));
+    }
+
+    /** nvim prompts if there are unsaved changes, and we close when it exits. */
+    private void quit() {
+        call("nvim_command", "confirm qall");
     }
 
     /** Shows a dialog at once, as nvim may not be able to answer yet with what goes in it. */

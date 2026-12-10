@@ -34,13 +34,14 @@ In `app/src/main/java/com/github/bw397/`:
 | `Screen`, `Highlight` | Model of nvim's UI events; no JavaFX, so unit-testable |
 | `GridView` | Draws the grid on a `Canvas` |
 | `TabBar` | Tab bar |
-| `ThemeDialog` | Chooses the colorscheme, with live preview; remembers it in `java.util.prefs` |
+| `ChooserDialog` | Base of `ThemeDialog` and `FontDialog`: live preview; remembers the choice in `java.util.prefs` |
 | `AboutDialog` | Versions and paths |
 | `Keys` | JavaFX key events → nvim key notation |
 | `WindowState` | Saves and restores window position (`java.util.prefs`) |
 
 In `app/src/main/resources/com/github/bw397/`: `completion.lua` (command-line arrow keys),
-`open_files.lua` (files from a later launch), `theme.lua` and `about.lua` (for the dialogs),
+`open_files.lua` (files from a later launch), `theme.lua`, `font.lua` and `about.lua` (for the
+dialogs), `config_file.lua`,
 `version.properties` (filled in by Gradle), `nvimg.css`.
 
 ## Constraints and gotchas
@@ -49,7 +50,8 @@ In `app/src/main/resources/com/github/bw397/`: `completion.lua` (command-line ar
   futures, complete on the reader thread. Never block the FX thread waiting for nvim.
 - **Startup order:** nvim loads the user's config only after `nvim_ui_attach`. `completion.lua` is sent
   before that so the user's config can override it. Keep it that way for any default mapping. The
-  theme chosen in the GUI is different: `theme.lua` applies it on `VimEnter`, over the config's own.
+  theme and font chosen in the GUI are different: `theme.lua` and `font.lua` apply them on `VimEnter`,
+  over the config's own.
 - **nvim may be blocked** at a prompt, so a request can go unanswered indefinitely. `nvim_input` still
   works then.
 - **No `org.openjfx.javafxplugin`:** 0.1.0 breaks with the configuration cache, which is on.
@@ -79,7 +81,7 @@ xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
   nvim --server /some/scratch/s.sock --remote-expr "timer_start(50,{->execute(\"qall!\")})"; wait'
 ```
 
-- Set `java.util.prefs.userRoot`, or the test overwrites the user's saved window position and theme.
+- Set `java.util.prefs.userRoot`, or the test overwrites the user's saved window position, theme and font.
 - Don't run it on the user's own display (`:0`): file-only launches would open in their window.
 - Xvfb has no window manager. For placement or focus, test under headless mutter:
   `dbus-run-session -- mutter --headless --wayland --wayland-display wl-test --virtual-monitor 1920x1080 -- CMD`

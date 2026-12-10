@@ -46,6 +46,12 @@
     -fx-alignment: baseline-left;
 }
 
+.about .heading {
+    -fx-font-size: 1.2em;
+    -fx-font-weight: bold;
+    -fx-padding: 0.5em 0 0 0;
+}
+
 /* Look like labels. */
 .about .text-field {
     -fx-background-color: transparent;

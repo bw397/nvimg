@@ -31,12 +31,14 @@ final class AboutDialog extends Dialog<Void> {
         link.setOnAction(e -> openUrl.accept(REPOSITORY));
 
         grid.getStyleClass().add("about");
-        addRow("nvimg version", value(version()));
-        addRow("Neovim version", nvimVersion);
-        addRow("Neovim path", nvimPath);
-        addRow("Neovim config", config);
-        addRow("nvimg settings", value(settingsLocation()));
+        addHeading("nvimg");
+        addRow("Version", value(version()));
+        addRow("Settings", value(settingsLocation()));
         addRow("Website", link);
+        addHeading("Neovim");
+        addRow("Version", nvimVersion);
+        addRow("Path", nvimPath);
+        addRow("Config", config);
         getDialogPane().setContent(grid);
         getDialogPane().getButtonTypes().add(ButtonType.CLOSE);
         setOnShown(e -> getDialogPane().lookupButton(ButtonType.CLOSE).requestFocus());
@@ -47,6 +49,12 @@ final class AboutDialog extends Dialog<Void> {
         nvimVersion.setText((String) info.get("version"));
         nvimPath.setText((String) info.get("path"));
         config.setText((String) info.get("config"));
+    }
+
+    private void addHeading(String text) {
+        Label heading = new Label(text);
+        heading.getStyleClass().add("heading");
+        grid.add(heading, 0, grid.getRowCount(), 2, 1);
     }
 
     private void addRow(String name, Node value) {

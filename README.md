@@ -73,7 +73,10 @@ The **☰** button at the end of the tab bar has:
 
 - **Theme…** Choose a colorscheme, previewing each as you select it. nvimg remembers your choice and
   uses it in place of the one in your Neovim config; pick **From Neovim config** to go back.
+- **Font…** Choose a font and size in the same way.
+- **Edit Neovim settings.** Opens your Neovim config file in a tab.
 - **About nvimg.** Versions, and where Neovim, its config file and nvimg's own settings are.
+- **Quit.** Asks first if you have unsaved changes.
 
 ### Settings
 
