@@ -51,7 +51,7 @@ class FileExplorerTest {
         Files.createDirectories(dir.resolve("z/inner"));
         Files.writeString(dir.resolve("B.txt"), "");
         Files.writeString(dir.resolve("a.txt"), "");
-        FileItem item = new FileItem(dir.toFile());
+        FileItem item = new FileItem(dir.toFile(), child -> true);
         assertFalse(item.isLeaf());
         assertEquals(List.of(), names(item));
         item.setExpanded(true);
@@ -66,5 +66,47 @@ class FileExplorerTest {
         assertEquals(z, item.getChildren().getFirst());
         assertTrue(z.isExpanded());
         assertEquals(List.of("inner", "new.txt"), names(z));
+    }
+
+    @Test
+    void expandsAndCollapsesEverythingUnderADirectory() throws Exception {
+        Files.createDirectories(dir.resolve("a/b/c"));
+        Files.createDirectories(dir.resolve("a/.git/objects"));
+        Files.createSymbolicLink(dir.resolve("a/b/loop"), dir);
+        FileItem root = new FileItem(dir.toFile(), child -> true);
+        root.setExpanded(true);
+        FileItem a = root.child(dir.resolve("a").toFile());
+        a.expandAll();
+        FileItem b = a.child(dir.resolve("a/b").toFile());
+        FileItem c = b.child(dir.resolve("a/b/c").toFile());
+        assertTrue(a.isExpanded() && b.isExpanded() && c.isExpanded());
+        assertFalse(a.child(dir.resolve("a/.git").toFile()).isExpanded());
+        assertFalse(b.child(dir.resolve("a/b/loop").toFile()).isExpanded());
+
+        root.collapseAll();
+        assertTrue(root.isExpanded());
+        assertFalse(a.isExpanded() || b.isExpanded() || c.isExpanded());
+    }
+
+    @Test
+    void filterHidesFilesButNotDirectories() throws Exception {
+        Files.createDirectories(dir.resolve("inner"));
+        Files.writeString(dir.resolve("inner/Apple.txt"), "");
+        Files.writeString(dir.resolve("inner/pear.txt"), "");
+        Files.writeString(dir.resolve("pineapple.txt"), "");
+        Files.writeString(dir.resolve("plum.txt"), "");
+        String[] text = {"APPLE"};
+        FileItem item = new FileItem(dir.toFile(), child -> !child.isLeaf()
+                || FileExplorer.matches(child.getValue(), text[0]));
+        item.setExpanded(true);
+        assertEquals(List.of("inner", "pineapple.txt"), names(item));
+        FileItem inner = (FileItem) item.getChildren().getFirst();
+        inner.setExpanded(true);
+        assertEquals(List.of("Apple.txt"), names(inner));
+
+        text[0] = "";
+        item.refresh();
+        assertEquals(List.of("inner", "pineapple.txt", "plum.txt"), names(item));
+        assertEquals(List.of("Apple.txt", "pear.txt"), names(inner));
     }
 }

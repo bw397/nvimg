@@ -116,6 +116,20 @@
     -fx-padding: 0;
 }
 
+.file-explorer .text-field {
+    -fx-background-color: -hovered;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-text-fill: -fx-text-background-color;
+    /* The default can be invisible on a dark background. */
+    -fx-prompt-text-fill: ladder(-fx-base, derive(-fx-base, 80%) 49%, derive(-fx-base, -50%) 50%);
+}
+
+.file-explorer .text-field:focused {
+    -fx-background-color: -selected;
+    -fx-background-insets: 0;
+}
+
 .file-explorer .tree-cell {
     -fx-background: -fx-base;
     -fx-background-color: -fx-background;
@@ -128,6 +142,60 @@
 
 .file-explorer .tree-cell:filled:selected {
     -fx-background: -selected;
+}
+
+.file-explorer .tree-cell {
+    -fx-graphic-text-gap: 0.7em;
+}
+
+.file-explorer .check-box {
+    -fx-padding: 0.35em 0.5em;
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.file-explorer .check-box > .box {
+    -fx-padding: 0.1em 0.2em;
+}
+
+.file-explorer .buttons {
+    -fx-alignment: center;
+}
+
+.file-explorer .button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 3;
+    -fx-background-insets: 0;
+    -fx-padding: 3 5;
+    /* Otherwise they make room for a line of text, and the row grows. */
+    -fx-min-height: 15;
+    -fx-max-height: 15;
+    -fx-pref-height: 15;
+}
+
+.file-explorer .button:hover {
+    -fx-background-color: derive(-fx-background, 25%);
+}
+
+.file-explorer .button .icon {
+    -fx-background-color: -fx-text-background-color;
+    -fx-opacity: 0.6;
+    -fx-min-width: 9;
+    -fx-max-width: 9;
+    -fx-min-height: 9;
+    -fx-max-height: 9;
+}
+
+.file-explorer .button:hover .icon {
+    -fx-opacity: 1;
+}
+
+/* Two chevrons, pointing down or up. */
+.file-explorer .expand-all .icon {
+    -fx-shape: "M0 1 L1 0 L5 4 L9 0 L10 1 L5 6 Z M0 5 L1 4 L5 8 L9 4 L10 5 L5 10 Z";
+}
+
+.file-explorer .collapse-all .icon {
+    -fx-shape: "M0 9 L1 10 L5 6 L9 10 L10 9 L5 4 Z M0 5 L1 6 L5 2 L9 6 L10 5 L5 0 Z";
 }
 
 .file-explorer .edge {

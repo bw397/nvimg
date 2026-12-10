@@ -14,6 +14,11 @@ runs your real Neovim, so your config, plugins and colorscheme all work as they 
   save your changes or discard them.
 - **File explorer.** Shows where the current file is in its Git repository, or in your home directory
   if it isn't in one. Double-click a file to open it in a tab. Drag the edge to change the width.
+  Point at a directory for buttons that expand or collapse everything under it.
+  In a Git repository, files that Git ignores are hidden, as is `.git`; untick
+  **Hide gitignored files** at the bottom to show them.
+  Type in the box at the top to filter the files by name: **Enter** goes back to Neovim, and **Esc**
+  clears the filter too.
 - **Neovim's highlighting.** Syntax, Tree-sitter, language server diagnostics and colorschemes. The
   tab bar and explorer take their colours from your colorscheme.
 - **One window.** Running `nvimg` again opens files in the window you already have.

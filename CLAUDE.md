@@ -38,6 +38,7 @@ In `app/src/main/java/com/github/bw397/`:
 | `GridView` | Draws the grid on a `Canvas` |
 | `TabBar` | Tab bar |
 | `FileExplorer`, `FileItem` | File tree on the left; its selection follows nvim's current file |
+| `GitIgnore` | Asks Git which files it ignores, for the explorer to hide |
 | `ChooserDialog` | Base of `ThemeDialog` and `FontDialog`: live preview; remembers the choice in `java.util.prefs` |
 | `DiffWindow` | Coloured diff, from a tab's right-click menu |
 | `AboutDialog` | Versions and paths |

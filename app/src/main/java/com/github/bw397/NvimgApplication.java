@@ -19,7 +19,9 @@ import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
+import javafx.event.EventTarget;
 import javafx.geometry.Insets;
+import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
@@ -94,7 +96,9 @@ public final class NvimgApplication extends Application {
                 tabMenu());
         tabBar.getChildren().add(createMenu());
         explorer = new FileExplorer(root.widthProperty(),
-                file -> callScript("open_files.lua", List.of(file.getPath())));
+                file -> callScript("open_files.lua", List.of(file.getPath())),
+                grid::requestFocus);
+        explorer.filter().focusedProperty().addListener((obs, old, focused) -> updateCursor());
         root.styleProperty().bind(colors);
         root.setLeft(explorer);
         root.setCenter(new BorderPane(grid, tabBar, null, null, null));
@@ -103,8 +107,13 @@ public final class NvimgApplication extends Application {
         Scene scene = new Scene(root, 1100, 750);
         scene.getStylesheets().add(
                 NvimgApplication.class.getResource("nvimg.css").toExternalForm());
-        // Filters, so that nvim gets every key before any control can act on it.
+        // Filters, so that nvim gets every key before any control but the file filter can act on it.
         scene.addEventFilter(KeyEvent.ANY, this::onKey);
+        scene.addEventFilter(MouseEvent.MOUSE_PRESSED, e -> {
+            if (explorer.filter().isFocused() && !isInFilter(e.getTarget())) {
+                grid.requestFocus(); // Clicking anywhere else goes back to typing in nvim.
+            }
+        });
         grid.addEventHandler(MouseEvent.ANY, this::onMouse);
         grid.addEventHandler(ScrollEvent.SCROLL, this::onScroll);
         scene.addPreLayoutPulseListener(() -> {
@@ -114,8 +123,7 @@ public final class NvimgApplication extends Application {
         });
 
         stage.focusedProperty().addListener((obs, old, focused) -> {
-            grid.setWindowFocused(focused);
-            grid.paint();
+            updateCursor();
             if (attachedCols > 0) {
                 nvim.notify("nvim_ui_set_focus", focused);
             }
@@ -469,8 +477,23 @@ public final class NvimgApplication extends Application {
         }
     }
 
+    /** Draws nvim's cursor according to whether keys go to nvim. */
+    private void updateCursor() {
+        grid.setWindowFocused(stage.isFocused() && !explorer.filter().isFocused());
+        grid.paint();
+    }
+
+    private boolean isInFilter(EventTarget target) {
+        for (Node node = target instanceof Node n ? n : null; node != null; node = node.getParent()) {
+            if (node == explorer.filter()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void onKey(KeyEvent e) {
-        if (menu.isShowing() || tabBar.isMenuShowing()) {
+        if (menu.isShowing() || tabBar.isMenuShowing() || explorer.filter().isFocused()) {
             return;
         }
         e.consume();
