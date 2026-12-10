@@ -1,6 +1,9 @@
 /* Colours derive from -fx-base, which is set to nvim's background colour. */
 .tab-bar {
-    -fx-background-color: -fx-base;
+    /* Set the bar apart from the active tab, which is the colour of the text area below it. */
+    -bar: ladder(-fx-base, derive(-fx-base, 25%) 49%, derive(-fx-base, -15%) 50%);
+    -bar-hover: ladder(-fx-base, derive(-fx-base, 45%) 49%, derive(-fx-base, -25%) 50%);
+    -fx-background-color: -bar;
 }
 
 .tab-pane {
@@ -10,6 +13,35 @@
 
 .tab-pane .tab {
     -fx-padding: 0.083em 0.9em; /* The default is 0.083em 0.5em. */
+    -fx-background-color: transparent;
+    -fx-background-radius: 0;
+}
+
+.tab-pane .tab:hover {
+    -fx-background-color: -bar-hover;
+    -fx-background-insets: 0;
+}
+
+/* A line along the top, and then the tab. */
+.tab-pane .tab:selected {
+    -fx-background-color: -fx-text-base-color, -fx-base;
+    -fx-background-insets: 0, 3 0 0 0;
+}
+
+.tab-pane .tab .tab-container {
+    -fx-opacity: 0.6;
+}
+
+.tab-pane .tab:hover .tab-container, .tab-pane .tab:selected .tab-container {
+    -fx-opacity: 1;
+}
+
+.tab-pane .tab-header-background {
+    -fx-background-color: -bar;
+}
+
+.tab-pane > .tab-header-area {
+    -fx-padding: 0;
 }
 
 /* Keys always go to nvim, so showing focus on a tab would be misleading. */
@@ -24,7 +56,7 @@
 }
 
 .new-tab:hover {
-    -fx-background-color: derive(-fx-base, 20%);
+    -fx-background-color: -bar-hover;
 }
 
 .app-menu {
@@ -33,7 +65,7 @@
 }
 
 .app-menu:hover, .app-menu:showing {
-    -fx-background-color: derive(-fx-base, 20%);
+    -fx-background-color: -bar-hover;
 }
 
 .app-menu > .arrow-button, .app-menu > .arrow-button > .arrow {
@@ -68,4 +100,41 @@
 
 .list-view {
     -fx-control-inner-background: -fx-base;
+}
+
+.file-explorer {
+    /* Lighter than a dark background, darker than a light one. */
+    -selected: ladder(-fx-base, derive(-fx-base, 40%) 49%, derive(-fx-base, -20%) 50%);
+    -hovered: ladder(-fx-base, derive(-fx-base, 15%) 49%, derive(-fx-base, -8%) 50%);
+    -fx-control-inner-background: -fx-base;
+    -fx-background-color: -fx-base;
+}
+
+.file-explorer .tree-view {
+    -fx-background-color: -fx-base;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.file-explorer .tree-cell {
+    -fx-background: -fx-base;
+    -fx-background-color: -fx-background;
+    -fx-background-insets: 0;
+}
+
+.file-explorer .tree-cell:filled:hover {
+    -fx-background: -hovered;
+}
+
+.file-explorer .tree-cell:filled:selected {
+    -fx-background: -selected;
+}
+
+.file-explorer .edge {
+    -fx-pref-width: 5;
+    -fx-background-color: -hovered;
+}
+
+.file-explorer .edge:hover, .file-explorer .edge:pressed {
+    -fx-background-color: -selected;
 }

@@ -6,6 +6,7 @@ import java.util.prefs.Preferences;
 import javafx.animation.PauseTransition;
 import javafx.application.Platform;
 import javafx.beans.InvalidationListener;
+import javafx.beans.property.DoubleProperty;
 import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Rectangle2D;
@@ -14,7 +15,7 @@ import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 import javafx.util.Duration;
 
-/** Remembers a window's position and size from one run to the next. */
+/** Remembers a window's position and size, and the width of its file explorer, from one run to the next. */
 final class WindowState {
     private static final double MIN_SIZE = 100;
     /** At least this much of the title bar's width must be on a screen. */
@@ -27,9 +28,11 @@ final class WindowState {
     private final Preferences prefs =
             Preferences.userNodeForPackage(WindowState.class).node("window");
     private final Stage stage;
+    private final DoubleProperty explorerWidth;
 
-    WindowState(Stage stage) {
+    WindowState(Stage stage, DoubleProperty explorerWidth) {
         this.stage = stage;
+        this.explorerWidth = explorerWidth;
     }
 
     /** Call before showing the window. Anything not remembered is left at its default. */
@@ -38,6 +41,10 @@ final class WindowState {
         double y = prefs.getDouble("y", Double.NaN);
         double width = prefs.getDouble("width", Double.NaN);
         double height = prefs.getDouble("height", Double.NaN);
+        double explorer = prefs.getDouble("explorerWidth", Double.NaN);
+        if (explorer >= 0) {
+            explorerWidth.set(explorer);
+        }
         // Comparisons with NaN are false, so these also check that there are values.
         if (width >= MIN_SIZE && height >= MIN_SIZE) {
             Rectangle2D limit = largestScreen();
@@ -100,7 +107,7 @@ final class WindowState {
         });
     }
 
-    /** Saves from now on whenever the window has been moved or resized. */
+    /** Saves from now on whenever the window or the file explorer has been moved or resized. */
     void track() {
         // Wait for things to settle: saving on every step of a drag would be wasteful, and when
         // maximizing, the new size may be reported before the fact of being maximized.
@@ -112,9 +119,11 @@ final class WindowState {
         stage.widthProperty().addListener(changed);
         stage.heightProperty().addListener(changed);
         stage.maximizedProperty().addListener(changed);
+        explorerWidth.addListener(changed);
     }
 
     void save() {
+        prefs.putDouble("explorerWidth", explorerWidth.get());
         if (stage.isIconified() || stage.isFullScreen()) {
             return;
         }

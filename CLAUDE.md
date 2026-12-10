@@ -1,7 +1,7 @@
 # nvimg
 
 JavaFX GUI that runs `nvim --embed` and draws its screen. Java 21, Gradle (Kotlin DSL). Keep the GUI
-simple: a window, a tab bar and nvim's grid. See README.md for user-facing behaviour.
+simple: a window, a tab bar, a file explorer and nvim's grid. See README.md for user-facing behaviour.
 
 ## Commands
 
@@ -34,13 +34,15 @@ In `app/src/main/java/com/github/bw397/`:
 | `Screen`, `Highlight` | Model of nvim's UI events; no JavaFX, so unit-testable |
 | `GridView` | Draws the grid on a `Canvas` |
 | `TabBar` | Tab bar |
+| `FileExplorer`, `FileItem` | File tree on the left; its selection follows nvim's current file |
 | `ChooserDialog` | Base of `ThemeDialog` and `FontDialog`: live preview; remembers the choice in `java.util.prefs` |
 | `AboutDialog` | Versions and paths |
 | `Keys` | JavaFX key events → nvim key notation |
-| `WindowState` | Saves and restores window position (`java.util.prefs`) |
+| `WindowState` | Saves and restores window position and explorer width (`java.util.prefs`) |
 
 In `app/src/main/resources/com/github/bw397/`: `completion.lua` (command-line arrow keys),
-`open_files.lua` (files from a later launch), `theme.lua`, `font.lua` and `about.lua` (for the
+`open_files.lua` (files from a later launch or the explorer), `current_file.lua` (tells the explorer
+the current file), `theme.lua`, `font.lua` and `about.lua` (for the
 dialogs), `config_file.lua`,
 `version.properties` (filled in by Gradle), `nvimg.css`.
 

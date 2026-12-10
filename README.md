@@ -1,18 +1,21 @@
 # nvimg
 
-A simple graphical window for [Neovim](https://neovim.io), with clickable tabs. It runs your real
-Neovim, so your config, plugins and colorscheme all work as they do in a terminal.
+A simple graphical window for [Neovim](https://neovim.io), with clickable tabs and a file explorer. It
+runs your real Neovim, so your config, plugins and colorscheme all work as they do in a terminal.
 
-![Three files open in tabs, with syntax highlighting](docs/screenshots/tabs.png)
+![Three files open in tabs, with a file explorer and syntax highlighting](docs/screenshots/tabs.png)
 
 ## Features
 
 - **Real tabs.** The tab bar shows Neovim's own tab pages. Click to switch, **×** to close, **+** for
   a new one, or use `:tabnew` and `gt` as usual.
+- **File explorer.** Shows where the current file is in its Git repository, or in your home directory
+  if it isn't in one. Double-click a file to open it in a tab. Drag the edge to change the width.
 - **Neovim's highlighting.** Syntax, Tree-sitter, language server diagnostics and colorschemes. The
-  tab bar takes its colours from your colorscheme.
+  tab bar and explorer take their colours from your colorscheme.
 - **One window.** Running `nvimg` again opens files in the window you already have.
-- **Remembers its place.** The window reopens where you left it, at the same size.
+- **Remembers its place.** The window reopens where you left it, at the same size, with the explorer as
+  wide as you made it.
 
 Splits and light themes work too:
 

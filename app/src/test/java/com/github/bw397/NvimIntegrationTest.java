@@ -267,6 +267,44 @@ class NvimIntegrationTest {
     }
 
     @Test
+    void currentFileIsReported() throws Exception {
+        BlockingQueue<List<?>> files = new LinkedBlockingQueue<>();
+        nvim.close();
+        String first = dir.resolve("Hello.java").toString();
+        String second = dir.resolve("other file.txt").toString();
+        nvim = new NvimRpc(List.of("--clean", "-n", first), (method, params) -> {
+            if (method.equals("nvimg_file")) {
+                files.add(params);
+            }
+        }, () -> {});
+        run("current_file.lua");
+        nvim.request("nvim_ui_attach", 80, 20,
+                Map.of("rgb", true, "ext_linegrid", true, "ext_tabline", true))
+                .get(10, TimeUnit.SECONDS);
+        awaitFile(files, first);
+        run("open_files.lua", List.of(second));
+        awaitFile(files, second);
+        nvim.request("nvim_command", "help").get(10, TimeUnit.SECONDS);
+        awaitFile(files, "");
+        nvim.request("nvim_command", "quit").get(10, TimeUnit.SECONDS);
+        awaitFile(files, second);
+        nvim.request("nvim_command", "tabprevious").get(10, TimeUnit.SECONDS);
+        awaitFile(files, first);
+        nvim.request("nvim_command", "terminal").get(10, TimeUnit.SECONDS);
+        awaitFile(files, "");
+    }
+
+    private static void awaitFile(BlockingQueue<List<?>> files, String expected) throws Exception {
+        for (List<?> params; ; ) {
+            params = files.poll(10, TimeUnit.SECONDS);
+            assertTrue(params != null, "timed out waiting for '" + expected + "' to be current");
+            if (params.get(0).equals(expected)) {
+                return;
+            }
+        }
+    }
+
+    @Test
     void fontNamesSuitGuifont() {
         assertEquals("Fira Code:h12", FontDialog.guiFont("Fira Code", 12));
         assertEquals("Fira Code:h11.25", FontDialog.guiFont("Fira Code", 11.25));

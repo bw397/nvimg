@@ -34,7 +34,7 @@ import javafx.scene.layout.BorderPane;
 import javafx.stage.Modality;
 import javafx.stage.Stage;
 
-/** The main window: nvim's tabs above nvim's screen. */
+/** The main window: nvim's tabs above nvim's screen, with a file explorer to the left. */
 public final class NvimgApplication extends Application {
     private static final KeyCombination PASTE = new KeyCodeCombination(
             KeyCode.V, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN);
@@ -68,6 +68,7 @@ public final class NvimgApplication extends Application {
     private NvimRpc nvim;
     private GridView grid;
     private TabBar tabBar;
+    private FileExplorer explorer;
     private int attachedCols;
     private int attachedRows;
     private int themedBackground = -1;
@@ -84,6 +85,7 @@ public final class NvimgApplication extends Application {
                     List.of("start", ThemeDialog.saved()));
             nvim.notify("nvim_exec_lua", NvimRpc.script("font.lua"),
                     List.of("start", FontDialog.saved()));
+            nvim.notify("nvim_exec_lua", NvimRpc.script("current_file.lua"), List.of());
         } catch (IOException e) {
             new Alert(Alert.AlertType.ERROR,
                     "Could not start nvim. Is it installed and on your PATH?\n\n" + e.getMessage())
@@ -98,9 +100,11 @@ public final class NvimgApplication extends Application {
                 handle -> call("nvim_exec_lua", CLOSE_TAB, List.of(handle)),
                 () -> call("nvim_command", "tabnew"));
         tabBar.getChildren().add(createMenu());
+        explorer = new FileExplorer(root.widthProperty(),
+                file -> callScript("open_files.lua", List.of(file.getPath())));
         root.styleProperty().bind(colors);
-        root.setTop(tabBar);
-        root.setCenter(grid);
+        root.setLeft(explorer);
+        root.setCenter(new BorderPane(grid, tabBar, null, null, null));
         BorderPane.setMargin(grid, new Insets(0, TEXT_PADDING, 0, TEXT_PADDING));
 
         Scene scene = new Scene(root, 1100, 750);
@@ -122,6 +126,9 @@ public final class NvimgApplication extends Application {
             if (attachedCols > 0) {
                 nvim.notify("nvim_ui_set_focus", focused);
             }
+            if (focused) {
+                explorer.refresh();
+            }
         });
         stage.setOnCloseRequest(e -> {
             if (!nvim.isClosed()) {
@@ -131,7 +138,7 @@ public final class NvimgApplication extends Application {
         });
         stage.setTitle("nvimg");
         stage.setScene(scene);
-        windowState = new WindowState(stage);
+        windowState = new WindowState(stage, explorer.chosenWidth());
         windowState.restore();
         stage.show();
         windowState.track();
@@ -224,6 +231,10 @@ public final class NvimgApplication extends Application {
     // ---- From nvim ----
 
     private void onNotification(String method, List<?> params) {
+        if (method.equals("nvimg_file")) {
+            Platform.runLater(
+                    () -> explorer.show((String) params.get(0), (String) params.get(1)));
+        }
         if (!method.equals("redraw")) {
             return;
         }
