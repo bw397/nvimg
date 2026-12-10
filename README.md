@@ -67,6 +67,14 @@ mappings override these arrow keys.
 
 ![Choosing a file from the command line's completion menu](docs/screenshots/completion.png)
 
+### Menu
+
+The **☰** button at the end of the tab bar has:
+
+- **Theme…** Choose a colorscheme, previewing each as you select it. nvimg remembers your choice and
+  uses it in place of the one in your Neovim config; pick **From Neovim config** to go back.
+- **About nvimg.** Versions, and where Neovim, its config file and nvimg's own settings are.
+
 ### Settings
 
 Set these in your Neovim config (`init.lua`):

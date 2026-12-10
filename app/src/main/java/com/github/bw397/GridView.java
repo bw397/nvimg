@@ -43,6 +43,7 @@ final class GridView extends Region {
     private boolean focused = true;
     private boolean clearAll = true;
     private int paintedRows;
+    private int paintedBackground;
 
     /** @param onGridSize given (columns, rows) whenever the space available changes */
     GridView(Screen screen, BiConsumer<Integer, Integer> onGridSize) {
@@ -176,9 +177,10 @@ final class GridView extends Region {
     void paint() {
         GraphicsContext g = canvas.getGraphicsContext2D();
         g.setTextBaseline(VPos.BASELINE);
-        if (screen.rows() != paintedRows) {
-            // Fewer rows would leave old ones showing below the last.
+        if (screen.rows() != paintedRows || screen.defaultBackground() != paintedBackground) {
+            // The space below the last row needs repainting too.
             paintedRows = screen.rows();
+            paintedBackground = screen.defaultBackground();
             repaintAll();
         }
         if (clearAll) {

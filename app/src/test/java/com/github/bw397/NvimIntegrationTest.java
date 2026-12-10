@@ -180,4 +180,55 @@ class NvimIntegrationTest {
         input("<Down>");
         awaitCommandLine(":");
     }
+
+    private Object theme(Object... args) throws Exception {
+        return nvim.request("nvim_exec_lua", NvimRpc.script("theme.lua"), List.of(args))
+                .get(10, TimeUnit.SECONDS);
+    }
+
+    private void restartWithTheme(String theme) throws Exception {
+        nvim.close();
+        redraws.clear();
+        nvim = new NvimRpc(List.of("--clean", "-n", "--cmd", "set background=dark",
+                "-c", "colorscheme habamax"), (method, params) -> redraws.add(params), () -> {});
+        theme("start", theme);
+        nvim.request("nvim_ui_attach", 80, 20,
+                Map.of("rgb", true, "ext_linegrid", true, "ext_tabline", true))
+                .get(10, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void chosenThemeReplacesTheConfigsOwn() throws Exception {
+        restartWithTheme("blue");
+        Map<?, ?> themes = (Map<?, ?>) theme("list");
+        assertEquals(Map.of("name", "blue", "background", "dark"), themes.get("current"));
+        assertEquals(Map.of("name", "habamax", "background", "dark"), themes.get("config"));
+        assertTrue(((List<?>) themes.get("names")).containsAll(List.of("blue", "default")));
+    }
+
+    @Test
+    void withoutAChosenThemeTheConfigsOwnIsKept() throws Exception {
+        restartWithTheme("");
+        Map<?, ?> themes = (Map<?, ?>) theme("list");
+        assertEquals("habamax", ((Map<?, ?>) themes.get("current")).get("name"));
+    }
+
+    @Test
+    void everyThemeCanBeUndone() throws Exception {
+        for (Object name : (List<?>) ((Map<?, ?>) theme("list")).get("names")) {
+            theme("apply", name, "dark");
+            theme("apply", "default", "dark");
+            assertEquals(Map.of("name", "default", "background", "dark"),
+                    ((Map<?, ?>) theme("list")).get("current"), "after " + name);
+        }
+    }
+
+    @Test
+    void aboutHasNvimsDetails() throws Exception {
+        Map<?, ?> info = (Map<?, ?>) nvim.request(
+                "nvim_exec_lua", NvimRpc.script("about.lua"), List.of()).get(10, TimeUnit.SECONDS);
+        assertTrue(((String) info.get("version")).matches("\\d+\\.\\d+.*"));
+        assertTrue(Files.isExecutable(Path.of((String) info.get("path"))));
+        assertEquals("None loaded", info.get("config"));
+    }
 }

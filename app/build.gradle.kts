@@ -73,6 +73,15 @@ tasks.named<Test>("test") {
     useJUnitPlatform()
 }
 
+// The version, for the About dialog.
+tasks.named<ProcessResources>("processResources") {
+    val values = mapOf("version" to version.toString())
+    inputs.properties(values)
+    filesMatching("**/version.properties") {
+        expand(values)
+    }
+}
+
 distributions {
     main {
         contents {

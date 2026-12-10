@@ -7,14 +7,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.property.StringProperty;
 import javafx.geometry.Insets;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.MenuButton;
+import javafx.scene.control.MenuItem;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCombination;
@@ -24,13 +30,14 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.stage.Modality;
 import javafx.stage.Stage;
 
 /** The main window: nvim's tabs above nvim's screen. */
 public final class NvimgApplication extends Application {
     private static final KeyCombination PASTE = new KeyCodeCombination(
             KeyCode.V, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN);
-    /** Space around the text, in pixels. */
+    /** Space to the left and right of the text, in pixels. */
     private static final double TEXT_PADDING = 8;
     /** JavaFX reports this much scrolling for one notch of a mouse wheel. */
     private static final double WHEEL_NOTCH = 40;
@@ -52,6 +59,9 @@ public final class NvimgApplication extends Application {
     private final Queue<List<?>> redraws = new ConcurrentLinkedQueue<>();
     private final AtomicBoolean redrawScheduled = new AtomicBoolean();
     private final BorderPane root = new BorderPane();
+    /** CSS that sets the colours to go with nvim's, for this window and its dialogs. */
+    private final StringProperty colors = new SimpleStringProperty("");
+    private final MenuButton menu = new MenuButton("☰");
     private Stage stage;
     private WindowState windowState;
     private NvimRpc nvim;
@@ -68,6 +78,9 @@ public final class NvimgApplication extends Application {
         try {
             nvim = new NvimRpc(nvimArgs(getParameters().getRaw()), this::onNotification,
                     () -> Platform.runLater(Platform::exit));
+            // Before a UI attaches, so before nvim starts up.
+            nvim.notify("nvim_exec_lua", NvimRpc.script("theme.lua"),
+                    List.of("start", ThemeDialog.saved()));
         } catch (IOException e) {
             new Alert(Alert.AlertType.ERROR,
                     "Could not start nvim. Is it installed and on your PATH?\n\n" + e.getMessage())
@@ -81,9 +94,11 @@ public final class NvimgApplication extends Application {
                 handle -> call("nvim_set_current_tabpage", handle),
                 handle -> call("nvim_exec_lua", CLOSE_TAB, List.of(handle)),
                 () -> call("nvim_command", "tabnew"));
+        tabBar.getChildren().add(createMenu());
+        root.styleProperty().bind(colors);
         root.setTop(tabBar);
         root.setCenter(grid);
-        BorderPane.setMargin(grid, new Insets(TEXT_PADDING));
+        BorderPane.setMargin(grid, new Insets(0, TEXT_PADDING, 0, TEXT_PADDING));
 
         Scene scene = new Scene(root, 1100, 750);
         scene.getStylesheets().add(
@@ -118,6 +133,46 @@ public final class NvimgApplication extends Application {
         windowState.restore();
         stage.show();
         windowState.track();
+    }
+
+    // ---- Menu ----
+
+    private MenuButton createMenu() {
+        MenuItem theme = new MenuItem("Theme…");
+        theme.setOnAction(e -> showThemes());
+        MenuItem about = new MenuItem("About nvimg");
+        about.setOnAction(e -> showAbout());
+        menu.getItems().addAll(theme, about);
+        menu.getStyleClass().add("app-menu");
+        menu.setFocusTraversable(false);
+        menu.setMaxHeight(Double.MAX_VALUE);
+        menu.setMinWidth(MenuButton.USE_PREF_SIZE);
+        return menu;
+    }
+
+    private void showAbout() {
+        AboutDialog dialog = new AboutDialog(getHostServices()::showDocument);
+        show(dialog);
+        callScript("about.lua").thenAccept(
+                info -> Platform.runLater(() -> dialog.setInfo((Map<?, ?>) info)));
+    }
+
+    private void showThemes() {
+        ThemeDialog dialog = new ThemeDialog(
+                (name, background) -> callScript("theme.lua", "apply", name, background));
+        show(dialog);
+        callScript("theme.lua", "list").thenAccept(
+                themes -> Platform.runLater(() -> dialog.setThemes((Map<?, ?>) themes)));
+    }
+
+    /** Shows a dialog at once, as nvim may not be able to answer yet with what goes in it. */
+    private void show(Dialog<?> dialog) {
+        dialog.initOwner(stage);
+        dialog.initModality(Modality.WINDOW_MODAL);
+        dialog.getDialogPane().getStylesheets().setAll(stage.getScene().getStylesheets());
+        dialog.getDialogPane().styleProperty().bind(colors);
+        dialog.setResizable(true);
+        dialog.show();
     }
 
     /** Has nvim open each file in its own tab, except when diffing, which needs them together. */
@@ -162,7 +217,7 @@ public final class NvimgApplication extends Application {
         if (themedBackground != screen.defaultBackground()) {
             // The standard JavaFX theme derives all of its colours from this one.
             themedBackground = screen.defaultBackground();
-            root.setStyle("-fx-base: #%06x; -fx-background-color: -fx-base;".formatted(themedBackground));
+            colors.set("-fx-base: #%06x; -fx-background-color: -fx-base;".formatted(themedBackground));
             root.requestLayout();
         }
         Platform.requestNextPulse();
@@ -195,11 +250,7 @@ public final class NvimgApplication extends Application {
     /** Takes the files of a later launch. Called on another thread. */
     private void openFiles(List<String> files) {
         if (!files.isEmpty()) {
-            try {
-                call("nvim_exec_lua", NvimRpc.script("open_files.lua"), List.of(files));
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
+            callScript("open_files.lua", files);
         }
         Platform.runLater(() -> {
             stage.setIconified(false);
@@ -209,8 +260,8 @@ public final class NvimgApplication extends Application {
     }
 
     /** Makes an API call, showing any error as an nvim message. */
-    private void call(String method, Object... args) {
-        nvim.request(method, args).whenComplete((result, error) -> {
+    private CompletableFuture<Object> call(String method, Object... args) {
+        return nvim.request(method, args).whenComplete((result, error) -> {
             if (error == null || nvim.isClosed()) {
                 return;
             }
@@ -223,7 +274,18 @@ public final class NvimgApplication extends Application {
         });
     }
 
+    private CompletableFuture<Object> callScript(String name, Object... args) {
+        try {
+            return call("nvim_exec_lua", NvimRpc.script(name), List.of(args));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     private void onKey(KeyEvent e) {
+        if (menu.isShowing()) {
+            return;
+        }
         e.consume();
         if (e.getEventType() == KeyEvent.KEY_PRESSED && PASTE.match(e)) {
             String text = Clipboard.getSystemClipboard().getString();

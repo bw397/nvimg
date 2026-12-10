@@ -26,3 +26,40 @@
 .new-tab:hover {
     -fx-background-color: derive(-fx-base, 20%);
 }
+
+.app-menu {
+    -fx-background-color: transparent;
+    -fx-padding: 0 0.3em;
+}
+
+.app-menu:hover, .app-menu:showing {
+    -fx-background-color: derive(-fx-base, 20%);
+}
+
+.app-menu > .arrow-button, .app-menu > .arrow-button > .arrow {
+    -fx-padding: 0;
+}
+
+.about {
+    -fx-hgap: 1em;
+    -fx-vgap: 0.3em;
+    -fx-alignment: baseline-left;
+}
+
+/* Look like labels. */
+.about .text-field {
+    -fx-background-color: transparent;
+    -fx-text-fill: -fx-text-background-color;
+    -fx-padding: 0.2em 0;
+}
+
+.about .hyperlink {
+    -fx-text-fill: -fx-text-background-color;
+    -fx-padding: 0.2em 0;
+    -fx-border-width: 0;
+    -fx-underline: true;
+}
+
+.list-view {
+    -fx-control-inner-background: -fx-base;
+}
