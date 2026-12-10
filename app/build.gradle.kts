@@ -1,5 +1,9 @@
+import org.jreleaser.model.Active
+import org.jreleaser.model.Distribution
+
 plugins {
     application
+    alias(libs.plugins.jreleaser)
 }
 
 repositories {
@@ -67,4 +71,86 @@ tasks.named<CreateStartScripts>("startScripts") {
 
 tasks.named<Test>("test") {
     useJUnitPlatform()
+}
+
+distributions {
+    main {
+        contents {
+            from(rootProject.file("LICENSE"))
+        }
+    }
+}
+
+// An archive holds JavaFX for the platform it was built on, so name it after that.
+val releasePlatform = when (javafxPlatform) {
+    "win" -> "windows-x86_64"
+    "mac" -> "osx-x86_64"
+    "mac-aarch64" -> "osx-aarch_64"
+    "linux-aarch64" -> "linux-aarch_64"
+    else -> "linux-x86_64"
+}
+
+// Classify the archives only, not the distribution, which would also rename installDist's directory.
+tasks.named<Tar>("distTar") {
+    archiveClassifier = releasePlatform
+    archiveExtension = "tar.gz"
+    compression = Compression.GZIP
+}
+tasks.named<Zip>("distZip") {
+    archiveClassifier = releasePlatform
+}
+
+// Publishes to GitHub releases: ./gradlew jreleaserRelease, with JRELEASER_GITHUB_TOKEN set.
+jreleaser {
+    gitRootSearch = true
+
+    project {
+        name = "nvimg"
+        description = "A simple graphical window for Neovim, with clickable tabs"
+        authors = listOf("bw397")
+        copyright = "2026 bw397"
+        license = "MIT"
+        links {
+            homepage = "https://github.com/bw397/nvimg"
+        }
+        languages {
+            java {
+                version = "21"
+            }
+        }
+    }
+
+    release {
+        github {
+            repoOwner = "bw397"
+            name = "nvimg"
+            tagName = "v{{projectVersion}}"
+            changelog {
+                formatted = Active.ALWAYS
+            }
+        }
+    }
+
+    distributions {
+        create("nvimg") {
+            distributionType = Distribution.DistributionType.JAVA_BINARY
+            for (task in listOf("distTar", "distZip")) {
+                artifact {
+                    path = tasks.named<AbstractArchiveTask>(task).flatMap { it.archiveFile }
+                    platform = releasePlatform
+                }
+            }
+        }
+    }
+}
+
+tasks.matching { it.name.startsWith("jreleaser") }.configureEach {
+    // Otherwise a real release straight after a dry run counts as up to date, and does nothing.
+    outputs.upToDateWhen { false }
+    // Read the token, dry-run setting and Git HEAD afresh every time.
+    notCompatibleWithConfigurationCache("JReleaser reads its environment while configuring")
+}
+
+for (task in listOf("jreleaserRelease", "jreleaserFullRelease")) {
+    tasks.named(task) { dependsOn("build") }
 }

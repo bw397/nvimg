@@ -88,4 +88,21 @@ vim.cmd.colorscheme("unokai")
 ./gradlew run --args="path/to/file"
 ```
 
+### Release
+
+Set `version` in `gradle.properties`, commit and push to `main`, then:
+
+```sh
+export JRELEASER_GITHUB_TOKEN=...   # a token with write access to this repository's contents
+./gradlew jreleaserRelease --dryrun # rehearse
+./gradlew jreleaserRelease
+```
+
+This runs the tests, tags the commit and uploads archives for the platform you run it on to
+[GitHub releases](https://github.com/bw397/nvimg/releases).
+
 [CLAUDE.md](CLAUDE.md) describes how the code fits together.
+
+## License
+
+[MIT](LICENSE)
