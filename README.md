@@ -101,16 +101,16 @@ vim.cmd.colorscheme("unokai")
 
 ### Release
 
-Set `version` in `gradle.properties`, commit and push to `main`, then:
+Put a GitHub token with write access to this repository's contents in
+`~/.jreleaser/config.properties`, as `JRELEASER_GITHUB_TOKEN=...`. Then, with everything committed on
+`main`:
 
 ```sh
-export JRELEASER_GITHUB_TOKEN=...   # a token with write access to this repository's contents
-./gradlew jreleaserRelease --dryrun # rehearse
-./gradlew jreleaserRelease
+./release.sh 0.2.0
 ```
 
-This runs the tests, tags the commit and uploads archives for the platform you run it on to
-[GitHub releases](https://github.com/bw397/nvimg/releases).
+This sets the version, runs the tests, commits, pushes, tags the commit and uploads archives for the
+platform you run it on to [GitHub releases](https://github.com/bw397/nvimg/releases).
 
 [CLAUDE.md](CLAUDE.md) describes how the code fits together.
 

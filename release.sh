@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Releases a new version: sets it, tests, commits, pushes, tags and publishes to GitHub.
+# Usage: ./release.sh 0.2.0
+set -euo pipefail
+cd "$(dirname "$0")"
+
+fail() { echo "$1" >&2; exit 1; }
+
+version=${1:-}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Usage: ./release.sh VERSION, such as 0.2.0"
+[[ $(git branch --show-current) == main ]] || fail "Not on main."
+[[ -z $(git status --porcelain) ]] || fail "Commit your changes first."
+[[ -n ${JRELEASER_GITHUB_TOKEN:-} ]] \
+    || grep -qs '^JRELEASER_GITHUB_TOKEN=.' ~/.jreleaser/config.properties \
+    || fail "No GitHub token: set JRELEASER_GITHUB_TOKEN, or put it in ~/.jreleaser/config.properties."
+git fetch --quiet --tags origin main
+git merge-base --is-ancestor origin/main HEAD || fail "Behind origin/main: pull first."
+[[ -z $(git tag --list "v$version") ]] || fail "v$version already exists."
+
+sed "s/^version=.*/version=$version/" gradle.properties > gradle.properties.new
+mv gradle.properties.new gradle.properties
+if ! ./gradlew build; then
+    git restore gradle.properties
+    fail "The build failed. Nothing has been committed."
+fi
+
+# The version may be set already, as for the first release.
+git diff --quiet || git commit --message "Release $version" gradle.properties
+git push origin main
+./gradlew jreleaserRelease \
+    || fail "The release failed, after pushing. Fix it, then run: ./gradlew jreleaserRelease"
+git fetch --quiet --tags origin
+echo "Released $version: https://github.com/bw397/nvimg/releases/tag/v$version"
