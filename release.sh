@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
 # Releases a new version: sets it, tests, commits, pushes, tags and publishes to GitHub.
 # Usage: ./release.sh 0.2.0
+# With no arguments, prints the current version.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 fail() { echo "$1" >&2; exit 1; }
 
-version=${1:-}
+current=$(sed -n 's/^version=//p' gradle.properties)
+if [[ $# == 0 ]]; then
+    echo "$current"
+    exit
+fi
+
+version=$1
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Usage: ./release.sh VERSION, such as 0.2.0"
+newest=$(printf '%s\n' "$current" "$version" | sort --version-sort | tail -n 1)
+[[ $version != "$current" && $version == "$newest" ]] \
+    || fail "$version isn't greater than the current version, $current."
 [[ $(git branch --show-current) == main ]] || fail "Not on main."
 [[ -z $(git status --porcelain) ]] || fail "Commit your changes first."
 [[ -n ${JRELEASER_GITHUB_TOKEN:-} ]] \
@@ -24,8 +34,7 @@ if ! ./gradlew build; then
     fail "The build failed. Nothing has been committed."
 fi
 
-# The version may be set already, as for the first release.
-git diff --quiet || git commit --message "Release $version" gradle.properties
+git commit --message "Release $version" gradle.properties
 git push origin main
 ./gradlew jreleaserRelease \
     || fail "The release failed, after pushing. Fix it, then run: ./gradlew jreleaserRelease"
