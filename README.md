@@ -130,8 +130,9 @@ Put a GitHub token with write access to this repository's contents in
 ./release.sh 0.2.0
 ```
 
-This sets the version, runs the tests, commits, pushes, tags the commit and uploads archives for the
-platform you run it on to [GitHub releases](https://github.com/bw397/nvimg/releases).
+This sets the version, runs the tests, commits, pushes, tags the commit and uploads archives for Linux,
+macOS and Windows to [GitHub releases](https://github.com/bw397/nvimg/releases). With no version, it
+prints the current one.
 
 [CLAUDE.md](CLAUDE.md) describes how the code fits together.
 

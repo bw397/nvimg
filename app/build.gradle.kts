@@ -22,10 +22,12 @@ val javafxPlatform = run {
     }
 }
 
+fun javafxJars(platform: String) = listOf("base", "graphics", "controls").map {
+    dependencies.create("org.openjfx:javafx-$it:${libs.versions.javafx.get()}:$platform@jar")
+}
+
 dependencies {
-    for (module in listOf("base", "graphics", "controls")) {
-        implementation("org.openjfx:javafx-$module:${libs.versions.javafx.get()}:$javafxPlatform@jar")
-    }
+    javafxJars(javafxPlatform).forEach { implementation(it) }
     implementation(libs.gson)
     implementation(libs.msgpack.core)
 
@@ -69,6 +71,8 @@ tasks.named<JavaExec>("run") {
 }
 
 tasks.named<CreateStartScripts>("startScripts") {
+    // JavaFX is found on the module path, and its jars' names vary by platform. The script needn't.
+    classpath = classpath!!.filter { !it.name.startsWith("javafx-") }
     defaultJvmOpts = listOf("--module-path=__APP_HOME__/lib") + javafxOptions + unsafeOptions
     doLast {
         // Gradle has no way to refer to the install directory, so fill it in afterwards.
@@ -101,23 +105,55 @@ distributions {
     }
 }
 
-// An archive holds JavaFX for the platform it was built on, so name it after that.
-val releasePlatform = when (javafxPlatform) {
-    "win" -> "windows-x86_64"
-    "mac" -> "osx-x86_64"
-    "mac-aarch64" -> "osx-aarch_64"
-    "linux-aarch64" -> "linux-aarch_64"
-    else -> "linux-x86_64"
+// What each platform that JavaFX supports is called in a release.
+val releasePlatforms = mapOf(
+    "linux" to "linux-x86_64",
+    "linux-aarch64" to "linux-aarch_64",
+    "mac" to "osx-x86_64",
+    "mac-aarch64" to "osx-aarch_64",
+    "win" to "windows-x86_64",
+)
+
+// An archive for each platform, whichever this is: only the JavaFX jars differ.
+val releaseArchives = releasePlatforms.map { (platform, releasePlatform) ->
+    val contents = copySpec {
+        into("nvimg-$version")
+        with(distributions.main.get().contents)
+        if (platform != javafxPlatform) {
+            exclude("**/javafx-*-$javafxPlatform.jar")
+            into("lib") {
+                from(configurations.detachedConfiguration(*javafxJars(platform).toTypedArray()))
+            }
+        }
+    }
+    val archiveTasks = buildList<TaskProvider<out AbstractArchiveTask>> {
+        add(tasks.register<Zip>("releaseZip-$releasePlatform"))
+        if (platform != "win") {
+            add(tasks.register<Tar>("releaseTar-$releasePlatform") {
+                archiveExtension = "tar.gz"
+                compression = Compression.GZIP
+            })
+        }
+    }
+    for (task in archiveTasks) {
+        task.configure {
+            archiveBaseName = "nvimg"
+            archiveClassifier = releasePlatform
+            with(contents)
+        }
+    }
+    releasePlatform to archiveTasks
+}.toMap()
+
+tasks.register("releaseArchives") {
+    group = "distribution"
+    description = "Builds the archives to release, for every platform."
+    dependsOn(releaseArchives.values)
 }
 
-// Classify the archives only, not the distribution, which would also rename installDist's directory.
-tasks.named<Tar>("distTar") {
-    archiveClassifier = releasePlatform
-    archiveExtension = "tar.gz"
-    compression = Compression.GZIP
-}
-tasks.named<Zip>("distZip") {
-    archiveClassifier = releasePlatform
+// Those are instead of these, which would be for this platform alone.
+for (task in listOf("distTar", "distZip")) {
+    tasks.named(task) { enabled = false }
 }
 
 // Publishes to GitHub releases: ./gradlew jreleaserRelease, with JRELEASER_GITHUB_TOKEN set.
@@ -154,10 +190,12 @@ jreleaser {
     distributions {
         create("nvimg") {
             distributionType = Distribution.DistributionType.JAVA_BINARY
-            for (task in listOf("distTar", "distZip")) {
-                artifact {
-                    path = tasks.named<AbstractArchiveTask>(task).flatMap { it.archiveFile }
-                    platform = releasePlatform
+            for ((releasePlatform, archiveTasks) in releaseArchives) {
+                for (task in archiveTasks) {
+                    artifact {
+                        path = task.flatMap { it.archiveFile }
+                        platform = releasePlatform
+                    }
                 }
             }
         }
@@ -172,5 +210,5 @@ tasks.matching { it.name.startsWith("jreleaser") }.configureEach {
 }
 
 for (task in listOf("jreleaserRelease", "jreleaserFullRelease")) {
-    tasks.named(task) { dependsOn("build") }
+    tasks.named(task) { dependsOn("build", "releaseArchives") }
 }

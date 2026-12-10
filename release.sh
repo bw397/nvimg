@@ -29,7 +29,7 @@ git merge-base --is-ancestor origin/main HEAD || fail "Behind origin/main: pull 
 
 sed "s/^version=.*/version=$version/" gradle.properties > gradle.properties.new
 mv gradle.properties.new gradle.properties
-if ! ./gradlew build; then
+if ! ./gradlew build releaseArchives; then
     git restore gradle.properties
     fail "The build failed. Nothing has been committed."
 fi
