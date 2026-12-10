@@ -46,20 +46,30 @@ application {
 
 // JavaFX must be loaded as modules, or it warns of an "Unsupported JavaFX configuration".
 // Everything else stays on the classpath, as msgpack isn't a module.
-class JavafxModules(@get:Classpath val jars: FileCollection) : CommandLineArgumentProvider {
+// Newer JVMs also warn of its native code unless it's granted access.
+val javafxOptions = listOf("--add-modules=javafx.controls", "--enable-native-access=javafx.graphics")
+
+// msgpack uses sun.misc.Unsafe, which Java 24 on warns about. Java 21 lacks the option to allow it, so
+// would refuse to start without IgnoreUnrecognizedVMOptions.
+val unsafeOptions = listOf("-XX:+IgnoreUnrecognizedVMOptions", "--sun-misc-unsafe-memory-access=allow")
+
+class JavafxModules(
+    @get:Classpath val jars: FileCollection,
+    @get:Input val javafxOptions: List<String>,
+) : CommandLineArgumentProvider {
     override fun asArguments() =
-        listOf("--module-path=${jars.asPath}", "--add-modules=javafx.controls")
+        listOf("--module-path=${jars.asPath}") + javafxOptions
 }
 
 tasks.named<JavaExec>("run") {
     jvmArgumentProviders.add(JavafxModules(
-        configurations.runtimeClasspath.get().filter { it.name.startsWith("javafx-") }))
+        configurations.runtimeClasspath.get().filter { it.name.startsWith("javafx-") }, javafxOptions))
     // Resolve file arguments relative to the project root rather than app/.
     workingDir = rootDir
 }
 
 tasks.named<CreateStartScripts>("startScripts") {
-    defaultJvmOpts = listOf("--module-path=__APP_HOME__/lib", "--add-modules=javafx.controls")
+    defaultJvmOpts = listOf("--module-path=__APP_HOME__/lib") + javafxOptions + unsafeOptions
     doLast {
         // Gradle has no way to refer to the install directory, so fill it in afterwards.
         val scripts = this as CreateStartScripts
