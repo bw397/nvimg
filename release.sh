@@ -23,7 +23,9 @@ newest=$(printf '%s\n' "$current" "$version" | sort --version-sort | tail -n 1)
 [[ -n ${JRELEASER_GITHUB_TOKEN:-} ]] \
     || grep -qs '^JRELEASER_GITHUB_TOKEN=.' ~/.jreleaser/config.properties \
     || fail "No GitHub token: set JRELEASER_GITHUB_TOKEN, or put it in ~/.jreleaser/config.properties."
-git fetch --quiet --tags origin main
+# --force, as JReleaser's local tag for the last release isn't the same as the one it makes on GitHub.
+# Without it this fails, and --quiet hides why.
+git fetch --quiet --force --tags origin main || fail "Could not fetch from GitHub."
 git merge-base --is-ancestor origin/main HEAD || fail "Behind origin/main: pull first."
 [[ -z $(git tag --list "v$version") ]] || fail "v$version already exists."
 
@@ -38,5 +40,5 @@ git commit --message "Release $version" gradle.properties
 git push origin main
 ./gradlew jreleaserRelease \
     || fail "The release failed, after pushing. Fix it, then run: ./gradlew jreleaserRelease"
-git fetch --quiet --tags origin
+git fetch --quiet --force --tags origin || echo "Could not fetch the new tag." >&2
 echo "Released $version: https://github.com/bw397/nvimg/releases/tag/v$version"
