@@ -50,7 +50,7 @@ In `app/src/main/resources/com/github/bw397/`: `completion.lua` (command-line ar
 `open_files.lua` (files from a later launch or the explorer), `current_file.lua` (tells the explorer
 the current file), `theme.lua`, `font.lua` and `about.lua` (for the
 dialogs), `config_file.lua`, `save_session.lua`,
-`modified_tabs.lua` and `close.lua` (for the tab bar and Ctrl-W), `keys.lua` (Ctrl-S, W and Q), `diff.lua`,
+`modified_tabs.lua` and `close.lua` (for the tab bar and Ctrl-W), `keys.lua` (Ctrl-S, W and Q, or Command on a Mac), `diff.lua`,
 `version.properties` (filled in by Gradle), `nvimg.css`.
 
 ## Constraints and gotchas

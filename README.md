@@ -80,6 +80,9 @@ Keys go straight to Neovim, apart from these:
 The completion menu is the one you get by pressing <kbd>Tab</kbd> on the command line. Your own
 mappings override all of these except paste.
 
+On a Mac, use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd> for these (and <kbd>⌘</kbd>+<kbd>V</kbd> to
+paste). Ctrl keys all go to Neovim there.
+
 Ctrl+S, Ctrl+W and Ctrl+Q don't apply in a terminal or on the command line. Ctrl+W replaces Neovim's
 window commands, such as `Ctrl-W h`: use `:wincmd h` instead, or get them back by putting
 `vim.keymap.del({ "n", "x", "s", "i" }, "<C-w>")` in your config.

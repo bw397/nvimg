@@ -340,6 +340,10 @@ class NvimIntegrationTest {
     }
 
     private void restartWithKeys(String... config) throws Exception {
+        restartWithModifier("C", config);
+    }
+
+    private void restartWithModifier(String modifier, String... config) throws Exception {
         nvim.close();
         redraws.clear();
         List<String> args = new ArrayList<>(NvimgApplication.MAP_KEYS);
@@ -349,7 +353,7 @@ class NvimIntegrationTest {
         }
         args.add(dir.resolve("Hello.java").toString());
         nvim = new NvimRpc(NvimBinary.SYSTEM, args, (method, params) -> redraws.add(params), () -> {});
-        run("keys.lua", NvimRpc.script("close.lua"));
+        run("keys.lua", NvimRpc.script("close.lua"), modifier);
         nvim.request("nvim_ui_attach", 80, 20,
                 Map.of("rgb", true, "ext_linegrid", true, "ext_tabline", true))
                 .get(10, TimeUnit.SECONDS);
@@ -426,6 +430,24 @@ class NvimIntegrationTest {
     void ctrlWQuitsWhenNothingElseIsLeft() throws Exception {
         restartWithKeys();
         input("<C-w>");
+        awaitExit();
+    }
+
+    @Test
+    void commandKeysOnMacLeaveCtrlToNvim() throws Exception {
+        restartWithModifier("D");
+        input("ix<D-s>");
+        awaitEval("xpublic class Hello {", "readfile('" + dir.resolve("Hello.java") + "')[0]");
+        input("<Esc>:split<CR>");
+        awaitEval(2L, "winnr('$')");
+        input("<C-w>j");
+        awaitEval(2L, "winnr()");
+        input("<D-w>");
+        awaitEval(1L, "winnr('$')");
+        for (String key : List.of("s", "w", "q")) {
+            assertEquals("", eval("maparg('<C-" + key + ">', 'n')"));
+        }
+        input("<D-q>");
         awaitExit();
     }
 

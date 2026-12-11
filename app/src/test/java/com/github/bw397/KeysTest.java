@@ -31,6 +31,8 @@ class KeysTest {
         assertEquals("<C-S-w>", pressed(KeyCode.W, true, true, false));
         assertEquals("<M-W>", pressed(KeyCode.W, true, false, true));
         assertEquals("<C-]>", pressed(KeyCode.CLOSE_BRACKET, false, true, false));
+        assertEquals("<D-s>", Keys.pressed(new KeyEvent(
+                KeyEvent.KEY_PRESSED, "", "", KeyCode.S, false, false, false, true)));
         assertEquals("<C-^>", pressed(KeyCode.DIGIT6, true, true, false));
         assertNull(typed("w", false, true));
         assertNull(typed("\u0017", true, false));

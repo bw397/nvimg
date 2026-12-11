@@ -42,8 +42,11 @@ import javafx.stage.Stage;
 
 /** The main window: nvim's tabs above nvim's screen, with a file explorer to the left. */
 public final class NvimgApplication extends Application {
-    private static final KeyCombination PASTE = new KeyCodeCombination(
-            KeyCode.V, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN);
+    private static final KeyCombination PASTE = Keys.MAC
+            ? new KeyCodeCombination(KeyCode.V, KeyCombination.META_DOWN, KeyCombination.SHIFT_ANY)
+            // Needs the Shift, as Ctrl-V alone is nvim's.
+            : new KeyCodeCombination(
+                    KeyCode.V, KeyCombination.CONTROL_DOWN, KeyCombination.SHIFT_DOWN);
     /** Space to the left and right of the text, in pixels. */
     private static final double TEXT_PADDING = 8;
     /** JavaFX reports this much scrolling for one notch of a mouse wheel. */
@@ -193,7 +196,7 @@ public final class NvimgApplication extends Application {
                 List.of("start", FontDialog.saved()));
         nvim.notify("nvim_exec_lua", NvimRpc.script("current_file.lua"), List.of());
         nvim.notify("nvim_exec_lua", NvimRpc.script("keys.lua"),
-                List.of(NvimRpc.script("close.lua")));
+                List.of(NvimRpc.script("close.lua"), Keys.SHORTCUT));
     }
 
     // ---- Menu ----

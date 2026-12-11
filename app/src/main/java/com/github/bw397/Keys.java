@@ -11,6 +11,11 @@ final class Keys {
     private static final boolean WINDOWS =
             System.getProperty("os.name").toLowerCase().contains("windows");
 
+    static final boolean MAC = System.getProperty("os.name").toLowerCase().contains("mac");
+
+    /** What nvim calls the modifier for our shortcuts: Command on a Mac, and Ctrl elsewhere. */
+    static final String SHORTCUT = MAC ? "D" : "C";
+
     private static final Map<KeyCode, String> SPECIAL = Map.ofEntries(
             entry(KeyCode.ENTER, "CR"),
             entry(KeyCode.ESCAPE, "Esc"),

@@ -136,10 +136,10 @@ final class DiffWindow extends Stage {
     }
 
     private void onKey(KeyEvent e) {
-        if (e.getCode() == KeyCode.ESCAPE || KeyCombination.keyCombination("Ctrl+W").match(e)) {
+        if (e.getCode() == KeyCode.ESCAPE || KeyCombination.keyCombination("Shortcut+W").match(e)) {
             e.consume();
             close();
-        } else if (KeyCombination.keyCombination("Ctrl+S").match(e)) {
+        } else if (KeyCombination.keyCombination("Shortcut+S").match(e)) {
             e.consume();
             save.fire();
         } else if (KeyCombination.keyCombination("Shortcut+C").match(e)) {
