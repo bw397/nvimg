@@ -15,6 +15,10 @@ public final class App {
 
     /** Takes any number of files, each opened in a tab, along with any nvim options. */
     public static void main(String[] args) {
+        if (List.of(args).equals(List.of(Updates.PRINT_VERSION))) {
+            System.out.println(Updates.running());
+            return;
+        }
         switch (SingleInstance.launch(socketDirectory(), filesOnly(args))) {
             case SingleInstance.Result.HandedOver() -> { }
             case SingleInstance.Result.Start(Optional<SingleInstance> instance) -> {

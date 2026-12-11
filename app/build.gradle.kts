@@ -74,13 +74,28 @@ tasks.named<CreateStartScripts>("startScripts") {
     // JavaFX is found on the module path, and its jars' names vary by platform. The script needn't.
     classpath = classpath!!.filter { !it.name.startsWith("javafx-") }
     defaultJvmOpts = listOf("--module-path=__APP_HOME__/lib") + javafxOptions + unsafeOptions
+    val version = version.toString()
+    val updateSh = file("src/scripts/update.sh")
+    val updateBat = file("src/scripts/update.bat")
+    inputs.property("version", version)
+    inputs.files(updateSh, updateBat)
     doLast {
+        // Adds a script after a line that should be in another.
+        fun String.add(script: File, line: String): String {
+            check(line in this) { "Gradle's start script has changed: it doesn't contain $line" }
+            val eol = if ("\r\n" in this) "\r\n" else "\n"
+            val added = script.readLines().joinToString(eol).replace("__VERSION__", version)
+            return replaceFirst(line, line + eol + added)
+        }
         // Gradle has no way to refer to the install directory, so fill it in afterwards.
         val scripts = this as CreateStartScripts
         scripts.unixScript.writeText(
-            scripts.unixScript.readText().replace("__APP_HOME__", "'\"\$APP_HOME\"'"))
+            scripts.unixScript.readText().replace("__APP_HOME__", "'\"\$APP_HOME\"'")
+                .add(updateSh, "APP_HOME=\$( cd -P \"\${APP_HOME:-./}..\" > /dev/null "
+                    + "&& printf '%s\\n' \"\$PWD\" ) || exit"))
         scripts.windowsScript.writeText(
-            scripts.windowsScript.readText().replace("__APP_HOME__", "%APP_HOME%"))
+            scripts.windowsScript.readText().replace("__APP_HOME__", "%APP_HOME%")
+                .add(updateBat, "for %%i in (\"%APP_HOME%\") do set APP_HOME=%%~fi"))
     }
 }
 

@@ -208,14 +208,16 @@ public final class NvimgApplication extends Application {
         font.setOnAction(e -> showFonts());
         MenuItem version = new MenuItem("Neovim version…");
         version.setOnAction(e -> showVersions());
+        MenuItem nvimgVersion = new MenuItem("nvimg version…");
+        nvimgVersion.setOnAction(e -> show(new NvimgDialog()));
         MenuItem settings = new MenuItem("Edit Neovim settings");
         settings.setOnAction(e -> editSettings());
         MenuItem about = new MenuItem("About nvimg");
         about.setOnAction(e -> showAbout());
         MenuItem quit = new MenuItem("Quit");
         quit.setOnAction(e -> quit());
-        menu.getItems().addAll(theme, font, version, settings, new SeparatorMenuItem(),
-                about, new SeparatorMenuItem(), quit);
+        menu.getItems().addAll(theme, font, version, nvimgVersion, settings,
+                new SeparatorMenuItem(), about, new SeparatorMenuItem(), quit);
         menu.getStyleClass().add("app-menu");
         menu.setFocusTraversable(false);
         menu.setMaxHeight(Double.MAX_VALUE);

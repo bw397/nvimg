@@ -44,9 +44,9 @@ class NvimReleaseTest {
                 release("v0.12.12/..", github, "null"),
                 release("nightly", github, "null"),
                 "{\"tag_name\": \"v0.13.0\", \"assets\": []}") + "]";
-        List<NvimRelease> releases = NvimRelease.parse(json, List.of("missing", "nvim.tar.gz"));
+        List<GitHubRelease> releases = NvimRelease.parse(json, List.of("missing", "nvim.tar.gz"));
         assertEquals(List.of("v0.12.10", "v0.12.2", "v0.10.4"),
-                releases.stream().map(NvimRelease::version).toList());
+                releases.stream().map(GitHubRelease::version).toList());
         assertEquals("abc", releases.get(1).sha256());
         assertEquals("", releases.get(2).sha256());
         assertEquals(5, releases.get(2).size());
@@ -110,8 +110,8 @@ class NvimReleaseTest {
         server.start();
         try {
             URI uri = URI.create("http://localhost:" + server.getAddress().getPort() + "/a.tar.gz");
-            new NvimRelease(version, uri, archive.length, sha256)
-                    .install(dir.resolve("managed"), done -> { });
+            NvimRelease.install(new GitHubRelease(version, uri, archive.length, sha256),
+                    dir.resolve("managed"), done -> { });
         } finally {
             server.stop(0);
         }
@@ -133,7 +133,7 @@ class NvimReleaseTest {
         assertEquals(List.of("v0.11.0", "v0.12.0"), managed());
         assertEquals("v0.11.0", NvimBinary.managed(dir.resolve("managed"), "v0.11.0").version());
 
-        NvimRelease.prune(dir.resolve("managed"), Set.of("v0.12.0"));
+        GitHubRelease.prune(dir.resolve("managed"), Set.of("v0.12.0"));
         assertEquals(List.of("v0.12.0"), managed());
     }
 

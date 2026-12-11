@@ -32,9 +32,13 @@ In `app/src/main/java/com/github/bw397/`:
 | `NvimgApplication` | Main window; wires everything; keyboard and mouse |
 | `NvimRpc` | nvim process and msgpack-RPC |
 | `NvimBinary` | Which nvim to run: the system's, or a managed one that nvimg installed |
-| `NvimRelease` | Lists Neovim's GitHub releases and installs them |
-| `Proxies` | Which HTTP proxy to use for that |
-| `NvimDialog` | Chooses between those; opens by itself if there's no nvim, or it's too old |
+| `GitHubRelease` | Lists a repository's releases, downloads and unpacks them |
+| `NvimRelease` | Which Neovim releases to use; installs them as managed nvims |
+| `NvimDialog` | Chooses which nvim to run; opens by itself if there's no nvim, or it's too old |
+| `Updates`, `NvimgDialog` | Installs other versions of nvimg itself |
+| `VersionPicker` | The list of versions in both of those dialogs |
+| `Background` | Runs slow work off the FX thread, for dialogs |
+| `Proxies` | Which HTTP proxy to use for downloads |
 | `Screen`, `Highlight` | Model of nvim's UI events; no JavaFX, so unit-testable |
 | `GridView` | Draws the grid on a `Canvas` |
 | `TabBar` | Tab bar |
@@ -55,6 +59,11 @@ dialogs), `config_file.lua`, `save_session.lua`,
 
 ## Constraints and gotchas
 
+- **nvimg versions:** one that the user picks goes in its own directory, and the start script of the
+  original runs it instead. `app/src/scripts/update.sh` and `.bat` are added to Gradle's start scripts
+  to do so; they and `Updates.directory()` must agree on where. Every release must support
+  `--nvimg-version`, or nvimg will refuse to install it. This applies to a source build too: if it seems
+  to be ignoring changes, see whether there's a `~/.local/share/nvimg/app/current`.
 - **Threads:** `Screen` and all JavaFX objects are FX-thread only. `NvimRpc` callbacks, and request
   futures, complete on the reader thread. Never block the FX thread waiting for nvim.
 - **Startup order:** nvim loads the user's config only after `nvim_ui_attach`. `completion.lua` and
@@ -88,13 +97,13 @@ For GUI changes, run the app and look at a screenshot:
 
 ```sh
 xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
-  export JAVA_OPTS=-Djava.util.prefs.userRoot=/some/scratch/dir
+  export JAVA_OPTS=-Djava.util.prefs.userRoot=/some/scratch/dir XDG_DATA_HOME=/some/scratch/data
   app/build/install/nvimg/bin/nvimg -n --clean --listen /some/scratch/s.sock FILE &
   sleep 4; import -window root shot.png
   nvim --server /some/scratch/s.sock --remote-expr "timer_start(50,{->execute(\"qall!\")})"; wait'
 ```
 
-- Set `java.util.prefs.userRoot` (and `XDG_DATA_HOME`, if installing an nvim), or the test overwrites the user's saved window position, theme and font.
+- Set `java.util.prefs.userRoot` and `XDG_DATA_HOME`, or the test runs any nvimg version the user has installed, and overwrites the user's saved window position, theme and font.
 - Don't run it on the user's own display (`:0`): file-only launches would open in their window.
 - To click or type, run a small `java.awt.Robot` program inside `xvfb-run` (there's no `xdotool`). Start
   `xvfb-run` with `env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11`, or Robot goes for the user's Wayland
