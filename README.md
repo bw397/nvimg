@@ -95,6 +95,7 @@ The **☰** button at the end of the tab bar has:
 - **Neovim version…** Use the Neovim on your `PATH` or one that nvimg installs from
   [Neovim's releases](https://github.com/neovim/neovim/releases), which you can upgrade or downgrade.
   It switches at once, reopening your tabs, and asks first if you have unsaved changes.
+  Downloads use your desktop's proxy settings, or `https_proxy` and `no_proxy` if set.
 - **Edit Neovim settings.** Opens your Neovim config file in a tab.
 - **About nvimg.** Versions, and where Neovim, its config file and nvimg's own settings are.
 - **Quit.** Asks first if you have unsaved changes.

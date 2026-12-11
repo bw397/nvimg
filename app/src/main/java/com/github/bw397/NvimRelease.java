@@ -66,7 +66,7 @@ record NvimRelease(String version, URI archive, long size, String sha256)
     /** Asks GitHub for the releases that can be installed, newest first. */
     static List<NvimRelease> fetch() throws IOException, InterruptedException {
         try (HttpClient client = client()) {
-            HttpResponse<String> response = client.send(
+            HttpResponse<String> response = send(client,
                     HttpRequest.newBuilder(RELEASES).timeout(Duration.ofSeconds(30)).build(),
                     HttpResponse.BodyHandlers.ofString());
             check(response);
@@ -185,7 +185,7 @@ record NvimRelease(String version, URI archive, long size, String sha256)
         }
         HttpClient client = client();
         try {
-            HttpResponse<InputStream> response = client.send(
+            HttpResponse<InputStream> response = send(client,
                     HttpRequest.newBuilder(archive).timeout(Duration.ofSeconds(30)).build(),
                     HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(file)) {
@@ -249,12 +249,31 @@ record NvimRelease(String version, URI archive, long size, String sha256)
     }
 
     private static HttpClient client() {
-        return HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL)
-                .connectTimeout(Duration.ofSeconds(20)).build();
+        HttpClient.Builder builder = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(20));
+        new Proxies(System.getenv()).configure(builder);
+        return builder.build();
+    }
+
+    private static <T> HttpResponse<T> send(HttpClient client, HttpRequest request,
+            HttpResponse.BodyHandler<T> handler) throws IOException, InterruptedException {
+        try {
+            return client.send(request, handler);
+        } catch (IOException e) {
+            if (e.getCause() instanceof NullPointerException) {
+                // A bug in Java, when a proxy for https keeps rejecting the password.
+                throw new IOException("The proxy rejected the user name or password", e);
+            }
+            throw e;
+        }
     }
 
     private static void check(HttpResponse<?> response) throws IOException {
         int status = response.statusCode();
+        if (status == 407) {
+            throw new IOException("The proxy needs a user name and password");
+        }
         if (status == 403 || status == 429) {
             throw new IOException("GitHub is limiting requests from your address; try again later");
         }
