@@ -49,6 +49,8 @@ final class FileExplorer extends BorderPane {
     private final TextField filter = new TextField();
     /** Shown only for a Git repository. */
     private final CheckBox hideIgnored = new CheckBox("Hide gitignored files");
+    /** Shown only for anything else. */
+    private final CheckBox hideDotFiles = new CheckBox("Hide dot files");
     private final TreeView<File> tree = new TreeView<>();
     private final DoubleProperty width = new SimpleDoubleProperty(DEFAULT_WIDTH);
     private final ObservableDoubleValue windowWidth;
@@ -90,32 +92,39 @@ final class FileExplorer extends BorderPane {
             }
         });
 
-        hideIgnored.setSelected(true);
-        hideIgnored.setFocusTraversable(false);
-        hideIgnored.setMinWidth(0);
-        hideIgnored.setMaxWidth(Double.MAX_VALUE);
-        hideIgnored.visibleProperty().bind(Bindings.createBooleanBinding(
-                () -> tree.getRoot() != null && isRepository(tree.getRoot().getValue()),
+        setUpCheckBox(hideIgnored, true);
+        setUpCheckBox(hideDotFiles, false);
+
+        Region edge = new Region();
+        edge.getStyleClass().add("edge");
+        edge.setCursor(Cursor.H_RESIZE);
+        edge.setOnMouseDragged(e -> width.set(limit(sceneToLocal(e.getSceneX(), 0).getX())));
+        VBox files = new VBox(filter, tree, hideIgnored, hideDotFiles);
+        VBox.setVgrow(tree, Priority.ALWAYS);
+        files.setMinWidth(0);
+        files.prefWidthProperty().bind(tree.prefWidthProperty());
+        setCenter(files);
+        setRight(edge);
+    }
+
+    /** @param forRepository whether it's shown when the root is a Git repository, or when it isn't */
+    private void setUpCheckBox(CheckBox box, boolean forRepository) {
+        box.setSelected(true);
+        box.setFocusTraversable(false);
+        box.setMinWidth(0);
+        box.setMaxWidth(Double.MAX_VALUE);
+        box.visibleProperty().bind(Bindings.createBooleanBinding(
+                () -> tree.getRoot() != null
+                        && isRepository(tree.getRoot().getValue()) == forRepository,
                 tree.rootProperty()));
-        hideIgnored.managedProperty().bind(hideIgnored.visibleProperty());
-        hideIgnored.selectedProperty().addListener((obs, old, hide) -> {
+        box.managedProperty().bind(box.visibleProperty());
+        box.selectedProperty().addListener((obs, old, hide) -> {
             findIgnored();
             refilter();
             if (current != null) {
                 reveal();
             }
         });
-
-        Region edge = new Region();
-        edge.getStyleClass().add("edge");
-        edge.setCursor(Cursor.H_RESIZE);
-        edge.setOnMouseDragged(e -> width.set(limit(sceneToLocal(e.getSceneX(), 0).getX())));
-        VBox files = new VBox(filter, tree, hideIgnored);
-        VBox.setVgrow(tree, Priority.ALWAYS);
-        files.setMinWidth(0);
-        files.prefWidthProperty().bind(tree.prefWidthProperty());
-        setCenter(files);
-        setRight(edge);
     }
 
     private double limit(double value) {
@@ -129,8 +138,13 @@ final class FileExplorer extends BorderPane {
 
     /** Directories show whatever the filter is, as what's in them may not have been read. */
     private boolean isShown(FileItem item) {
-        return !isIgnored(item.getValue())
+        return !isHidden(item.getValue())
                 && (!item.isLeaf() || matches(item.getValue(), filter.getText()));
+    }
+
+    private boolean isHidden(File file) {
+        return isIgnored(file) || hideDotFiles.isVisible() && hideDotFiles.isSelected()
+                && file.getName().startsWith(".");
     }
 
     /** Whether to hide a file for being ignored. One in an ignored directory isn't itself ignored. */
@@ -208,7 +222,7 @@ final class FileExplorer extends BorderPane {
                     new File(System.getProperty("user.home"))));
         }
         boolean wasMissing = current != null && matches(current, filter.getText())
-                && pathTo(current).stream().noneMatch(this::isIgnored) && !isFound(current);
+                && pathTo(current).stream().noneMatch(this::isHidden) && !isFound(current);
         refresh();
         // Otherwise leave it as it is, since the user may have collapsed or scrolled it.
         if (current != null && (wasMissing || !current.equals(old))) {

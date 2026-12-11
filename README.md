@@ -16,7 +16,8 @@ runs your real Neovim, so your config, plugins and colorscheme all work as they 
   if it isn't in one. Double-click a file to open it in a tab. Drag the edge to change the width.
   Point at a directory for buttons that expand or collapse everything under it.
   In a Git repository, files that Git ignores are hidden, as is `.git`; untick
-  **Hide gitignored files** at the bottom to show them.
+  **Hide gitignored files** at the bottom to show them. Elsewhere, files and directories whose names
+  start with a dot are hidden; untick **Hide dot files** to show those.
   Type in the box at the top to filter the files by name: **Enter** goes back to Neovim, and **Esc**
   clears the filter too.
 - **Neovim's highlighting.** Syntax, Tree-sitter, language server diagnostics and colorschemes. The

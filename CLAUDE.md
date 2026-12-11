@@ -96,6 +96,9 @@ xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
 
 - Set `java.util.prefs.userRoot` (and `XDG_DATA_HOME`, if installing an nvim), or the test overwrites the user's saved window position, theme and font.
 - Don't run it on the user's own display (`:0`): file-only launches would open in their window.
+- To click or type, run a small `java.awt.Robot` program inside `xvfb-run` (there's no `xdotool`). Start
+  `xvfb-run` with `env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11`, or Robot goes for the user's Wayland
+  desktop instead of Xvfb: it hangs, and may ask them for permission.
 - Xvfb has no window manager. For placement or focus, test under headless mutter:
   `dbus-run-session -- mutter --headless --wayland --wayland-display wl-test --virtual-monitor 1920x1080 -- CMD`
 
