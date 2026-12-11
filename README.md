@@ -33,7 +33,7 @@ Splits and light themes work too:
 
 You need:
 
-- Neovim 0.10.4 or later on your `PATH`; if it isn't there, nvimg offers to install it
+- Neovim 0.10.4 or later on your `PATH`; if it's missing or too old, nvimg offers to install it
 - Java 21 or later to run it; Gradle downloads a JDK to build with if it needs one
 
 Build it, then link it into a directory on your `PATH`:

@@ -64,6 +64,30 @@ class NvimReleaseTest {
         assertEquals(List.of(), NvimRelease.archiveNames("Linux", "riscv64"));
     }
 
+    @Test
+    void oldVersionsAreNotSupported() {
+        for (String old : List.of("v0.9.5", "v0.10.3", "v0.10.3-dev-5+gabc", "v0.10.0-dev")) {
+            assertFalse(NvimRelease.isSupported(old), old);
+        }
+        for (String good : List.of("v0.10.4", "v0.11.0-dev", "v0.12.0-dev-12+g3a4", "v1.0.0")) {
+            assertTrue(NvimRelease.isSupported(good), good);
+        }
+    }
+
+    @Test
+    void oldNvimIsRefused() throws Exception {
+        assumeFalse(System.getProperty("os.name").startsWith("Windows"));
+        Path file = dir.resolve("nvim");
+        NvimBinary nvim = new NvimBinary(file.toString(), false);
+        Files.writeString(file, "#!/bin/sh\necho some warning >&2\necho NVIM v0.9.5\n");
+        assertTrue(file.toFile().setExecutable(true));
+        assertTrue(assertThrows(IOException.class, nvim::check).getMessage().contains("v0.9.5"));
+        Files.writeString(file, "#!/bin/sh\necho some warning >&2\necho NVIM v0.11.0-dev-1+gabc\n");
+        nvim.check();
+        Files.writeString(file, "#!/bin/sh\necho something else\n");
+        assertThrows(IOException.class, nvim::check);
+    }
+
     /** An archive with a shell script in place of nvim. */
     private byte[] archive(String script) throws Exception {
         assumeFalse(System.getProperty("os.name").startsWith("Windows"));

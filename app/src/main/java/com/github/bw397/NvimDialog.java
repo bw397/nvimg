@@ -39,6 +39,7 @@ final class NvimDialog extends Dialog<ButtonType> {
     private final ProgressBar progress = new ProgressBar(0);
     private final Label status = new Label();
     private final Optional<Path> systemPath = NvimBinary.findOnPath();
+    private boolean systemTooOld;
     private Thread worker;
     private boolean busy;
 
@@ -102,7 +103,7 @@ final class NvimDialog extends Dialog<ButtonType> {
         });
 
         setSystemText("");
-        boolean hasManaged = NvimBinary.installedVersion().isPresent();
+        boolean hasManaged = hasManaged();
         if (hasManaged && (NvimBinary.useManaged() || systemPath.isEmpty())) {
             managed.setSelected(true);
         } else if (systemPath.isPresent()) {
@@ -111,7 +112,7 @@ final class NvimDialog extends Dialog<ButtonType> {
         update();
         fetch();
         if (systemPath.isPresent()) {
-            start(NvimBinary.SYSTEM::version, version -> setSystemText(", " + version),
+            start(NvimBinary.SYSTEM::version, this::setSystemVersion,
                     e -> setSystemText(", which doesn't work"));
         }
     }
@@ -125,6 +126,24 @@ final class NvimDialog extends Dialog<ButtonType> {
                 .orElse("not found on your PATH") + version + ")");
     }
 
+    private void setSystemVersion(String version) {
+        systemTooOld = !NvimRelease.isSupported(version);
+        setSystemText(", " + version + (systemTooOld ? ", which is too old" : ""));
+        if (systemTooOld && system.isSelected()) {
+            if (hasManaged()) {
+                managed.setSelected(true);
+            } else {
+                system.setSelected(false);
+            }
+        }
+        update();
+    }
+
+    /** Whether there's a managed nvim that we can use. */
+    private static boolean hasManaged() {
+        return NvimBinary.installedVersion().filter(NvimRelease::isSupported).isPresent();
+    }
+
     private String label(NvimRelease release) {
         boolean latest = release == versions.getItems().getFirst();
         boolean installed = NvimBinary.installedVersion().equals(Optional.of(release.version()));
@@ -136,9 +155,10 @@ final class NvimDialog extends Dialog<ButtonType> {
     /** Makes the controls suit what's installed and selected. */
     private void update() {
         Optional<String> installed = NvimBinary.installedVersion();
-        managed.setText("Managed by nvimg (" + installed.orElse("not installed") + ")");
-        system.setDisable(busy || systemPath.isEmpty());
-        managed.setDisable(busy || installed.isEmpty());
+        managed.setText("Managed by nvimg (" + installed.orElse("not installed")
+                + (installed.isPresent() && !hasManaged() ? ", which is too old" : "") + ")");
+        system.setDisable(busy || systemPath.isEmpty() || systemTooOld);
+        managed.setDisable(busy || !hasManaged());
         versions.setDisable(busy || versions.getItems().isEmpty());
         progress.setVisible(busy);
         ok().setDisable(busy || !system.isSelected() && !managed.isSelected());

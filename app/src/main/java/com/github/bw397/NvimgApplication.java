@@ -181,6 +181,7 @@ public final class NvimgApplication extends Application {
     }
 
     private void connect() throws IOException {
+        binary.check();
         List<String> args = new ArrayList<>(MAP_KEYS);
         args.addAll(nvimArgs);
         nvim = new NvimRpc(binary, args, this::onNotification,

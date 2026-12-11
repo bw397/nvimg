@@ -44,7 +44,7 @@ record NvimRelease(String version, URI archive, long size, String sha256)
             URI.create("https://api.github.com/repos/neovim/neovim/releases?per_page=100");
     private static final String DOWNLOADS = "https://github.com/neovim/neovim/releases/download/";
     /** The first that all of our tests pass with. */
-    private static final String OLDEST = "v0.10.4";
+    static final String OLDEST = "v0.10.4";
     private static final Comparator<String> BY_VERSION =
             (a, b) -> Arrays.compare(numbers(a), numbers(b));
 
@@ -54,6 +54,11 @@ record NvimRelease(String version, URI archive, long size, String sha256)
 
     static int compare(String version, String other) {
         return BY_VERSION.compare(version, other);
+    }
+
+    /** Whether we can use a version, which may be a development one like {@code v0.12.0-dev-12+g3a4}. */
+    static boolean isSupported(String version) {
+        return compare(version.replaceFirst("[-+].*", ""), OLDEST) >= 0;
     }
 
     @Override

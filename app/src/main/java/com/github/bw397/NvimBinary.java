@@ -2,6 +2,7 @@ package com.github.bw397;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
@@ -12,6 +13,8 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * An nvim to run: either the system's or a managed one, which is one that nvimg has installed.
@@ -24,6 +27,8 @@ record NvimBinary(String command, boolean managed) {
     private static final boolean WINDOWS =
             System.getProperty("os.name").toLowerCase().contains("windows");
     private static final Preferences PREFS = Preferences.userNodeForPackage(NvimBinary.class);
+    private static final Pattern VERSION =
+            Pattern.compile("^NVIM (v\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}\\S*)");
     private static final String USE_MANAGED = "useManagedNvim";
     private static final String MANAGED_VERSION = "managedNvimVersion";
 
@@ -118,11 +123,25 @@ record NvimBinary(String command, boolean managed) {
     /** Runs it to find its version, such as {@code v0.12.0}. Throws if it doesn't work. */
     String version() throws IOException, InterruptedException {
         String output = run(process(List.of("--version")));
-        String first = output.lines().findFirst().orElse("");
-        if (!first.startsWith("NVIM ")) {
-            throw new IOException("Unexpected output from nvim --version: " + first);
+        // Not necessarily the first line, as there may be warnings.
+        return output.lines().map(VERSION::matcher).filter(Matcher::find).findFirst()
+                .map(m -> m.group(1))
+                .orElseThrow(() -> new IOException(
+                        "Unexpected output from nvim --version: " + output.strip()));
+    }
+
+    /** Throws if it doesn't work or is too old for us. Waits for it, but only to print its version. */
+    void check() throws IOException {
+        try {
+            String version = version();
+            if (!NvimRelease.isSupported(version)) {
+                throw new IOException("it is " + version + ", but nvimg needs "
+                        + NvimRelease.OLDEST + " or later.");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException();
         }
-        return first.substring("NVIM ".length()).strip();
     }
 
     /** Runs something to completion and returns its output. Throws if it fails. */

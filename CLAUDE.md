@@ -34,7 +34,7 @@ In `app/src/main/java/com/github/bw397/`:
 | `NvimBinary` | Which nvim to run: the system's, or a managed one that nvimg installed |
 | `NvimRelease` | Lists Neovim's GitHub releases and installs them |
 | `Proxies` | Which HTTP proxy to use for that |
-| `NvimDialog` | Chooses between those; opens by itself if there's no nvim |
+| `NvimDialog` | Chooses between those; opens by itself if there's no nvim, or it's too old |
 | `Screen`, `Highlight` | Model of nvim's UI events; no JavaFX, so unit-testable |
 | `GridView` | Draws the grid on a `Canvas` |
 | `TabBar` | Tab bar |
