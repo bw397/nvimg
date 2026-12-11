@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongConsumer;
 import java.util.stream.Collectors;
+import javafx.application.Platform;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
@@ -28,7 +29,11 @@ final class TabBar extends HBox {
     private ContextMenu menu;
     /** The handles of tabs with unsaved changes. */
     private Set<Object> modified = Set.of();
+    /** The handle of nvim's current tab. */
+    private long current;
     private boolean updating;
+    /** Whether a tab's close button is being clicked. */
+    private boolean closing;
 
     /** @param menuItems what right-clicking a tab offers to do with it */
     TabBar(LongConsumer onSelect, LongConsumer onClose, Runnable onNew,
@@ -50,13 +55,14 @@ final class TabBar extends HBox {
         getChildren().addAll(pane, newTab);
 
         pane.getSelectionModel().selectedItemProperty().addListener((obs, old, tab) -> {
-            if (!updating && tab != null) {
+            if (!updating && !closing && tab != null) {
                 onSelect.accept((Long) tab.getUserData());
             }
         });
     }
 
     void update(List<Screen.TabInfo> infos, long current) {
+        this.current = current;
         updating = true;
         try {
             List<Tab> tabs = infos.stream()
@@ -78,13 +84,19 @@ final class TabBar extends HBox {
                     tab.setTooltip(new Tooltip(name));
                 }
             }
-            Tab selected = tabsByHandle.get(current);
-            if (selected != null) {
-                pane.getSelectionModel().select(selected);
-            }
         } finally {
             updating = false;
         }
+        selectCurrent();
+    }
+
+    private void selectCurrent() {
+        updating = true;
+        Tab selected = tabsByHandle.get(current);
+        if (selected != null) {
+            pane.getSelectionModel().select(selected);
+        }
+        updating = false;
     }
 
     /** Which tabs, by handle, to mark as having unsaved changes at the next {@link #update}. */
@@ -98,6 +110,12 @@ final class TabBar extends HBox {
         tab.setContextMenu(createMenu(handle));
         tab.setOnCloseRequest(e -> {
             e.consume();
+            // As that's consumed, the same click goes on to select the tab, which may be gone by then.
+            closing = true;
+            Platform.runLater(() -> {
+                closing = false;
+                selectCurrent();
+            });
             onClose.accept(handle);
         });
         return tab;
