@@ -94,11 +94,17 @@ class FileExplorerTest {
     void filterShowsMatchingFilesAndTheDirectoriesTheyAreIn() {
         File root = dir.toFile();
         List<File> files = List.of(new File(root, "a/b/Apple.txt"), new File(root, "a/pear.txt"),
-                new File(root, "a/c/pineapple.txt"), new File(root, "plum.txt"));
+                new File(root, "a/c/pineapple.txt"), new File(root, "plum.txt"),
+                new File(root, "apples"), new File(root, "apples/fig.txt"));
+        FileExplorer.Matches matches = FileExplorer.matching(root, files, "APPLE");
         assertEquals(Set.of(new File(root, "a"), new File(root, "a/b"), new File(root, "a/c"),
-                        new File(root, "a/b/Apple.txt"), new File(root, "a/c/pineapple.txt")),
-                FileExplorer.matching(root, files, "APPLE"));
-        assertEquals(Set.of(), FileExplorer.matching(root, files, "fig"));
+                        new File(root, "a/b/Apple.txt"), new File(root, "a/c/pineapple.txt"),
+                        new File(root, "apples")),
+                matches.shown());
+        // A directory that matches is shown, but not opened unless something in it matches too.
+        assertEquals(Set.of(new File(root, "a"), new File(root, "a/b"), new File(root, "a/c")),
+                matches.opened());
+        assertEquals(Set.of(), FileExplorer.matching(root, files, "kiwi").shown());
     }
 
     @Test
@@ -115,13 +121,35 @@ class FileExplorerTest {
         item.setExpanded(true);
         assertEquals(List.of("a", "c"), names(item));
 
-        shown.set(FileExplorer.matching(root, List.of(new File(root, "a/b/apple.txt"),
-                new File(root, "a/b/pear.txt")), "apple"));
-        item.refreshAll(child -> shown.get().contains(child.getValue()));
+        FileExplorer.Matches matches = FileExplorer.matching(root,
+                List.of(new File(root, "a/b/apple.txt"), new File(root, "a/b/pear.txt")), "apple");
+        shown.set(matches.shown());
+        item.refreshAll(child -> matches.opened().contains(child.getValue()));
         FileItem a = item.child(new File(root, "a"));
         FileItem b = a.child(new File(root, "a/b"));
         assertEquals(List.of("a"), names(item));
         assertTrue(a.isExpanded() && b.isExpanded());
         assertEquals(List.of("apple.txt"), names(b));
+    }
+
+    @Test
+    void searchesDownToADepth() throws Exception {
+        Files.createDirectories(dir.resolve("a/b/c"));
+        Files.createDirectories(dir.resolve(".hidden"));
+        Files.writeString(dir.resolve("a/b/c/deep.txt"), "");
+        Files.writeString(dir.resolve(".hidden/x.txt"), "");
+        Files.writeString(dir.resolve("a/.dot.txt"), "");
+        Files.createSymbolicLink(dir.resolve("a/loop"), dir);
+        File root = dir.toFile();
+        assertEquals(Set.of(new File(root, "a")), Set.copyOf(FileExplorer.search(root, 1, true)));
+        assertEquals(Set.of(new File(root, "a"), new File(root, "a/b"), new File(root, "a/loop")),
+                Set.copyOf(FileExplorer.search(root, 2, true)));
+        assertEquals(Set.of(new File(root, "a"), new File(root, "a/b"), new File(root, "a/loop"),
+                        new File(root, "a/b/c"), new File(root, "a/b/c/deep.txt")),
+                Set.copyOf(FileExplorer.search(root, 6, true)));
+        assertEquals(Set.of(new File(root, "a"), new File(root, ".hidden"), new File(root, "a/b"),
+                        new File(root, "a/loop"), new File(root, "a/.dot.txt"),
+                        new File(root, ".hidden/x.txt")),
+                Set.copyOf(FileExplorer.search(root, 2, false)));
     }
 }

@@ -130,6 +130,29 @@
     -fx-background-insets: 0;
 }
 
+.file-explorer .search .combo-box {
+    -fx-background-color: -hovered;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+}
+
+.file-explorer .search .combo-box:hover,
+.file-explorer .search .combo-box:showing {
+    -fx-background-color: -selected;
+}
+
+.file-explorer .search .combo-box > .list-cell {
+    -fx-text-fill: -fx-text-background-color;
+}
+
+.file-explorer .search .combo-box > .arrow-button {
+    -fx-background-color: transparent;
+}
+
+.file-explorer .search .combo-box > .arrow-button > .arrow {
+    -fx-background-color: -fx-text-background-color;
+}
+
 .file-explorer .tree-cell {
     -fx-background: -fx-base;
     -fx-background-color: -fx-background;
