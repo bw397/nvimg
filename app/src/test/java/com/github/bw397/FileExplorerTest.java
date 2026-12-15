@@ -8,6 +8,8 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import javafx.scene.control.TreeItem;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -89,24 +91,37 @@ class FileExplorerTest {
     }
 
     @Test
-    void filterHidesFilesButNotDirectories() throws Exception {
-        Files.createDirectories(dir.resolve("inner"));
-        Files.writeString(dir.resolve("inner/Apple.txt"), "");
-        Files.writeString(dir.resolve("inner/pear.txt"), "");
-        Files.writeString(dir.resolve("pineapple.txt"), "");
-        Files.writeString(dir.resolve("plum.txt"), "");
-        String[] text = {"APPLE"};
-        FileItem item = new FileItem(dir.toFile(), child -> !child.isLeaf()
-                || FileExplorer.matches(child.getValue(), text[0]));
-        item.setExpanded(true);
-        assertEquals(List.of("inner", "pineapple.txt"), names(item));
-        FileItem inner = (FileItem) item.getChildren().getFirst();
-        inner.setExpanded(true);
-        assertEquals(List.of("Apple.txt"), names(inner));
+    void filterShowsMatchingFilesAndTheDirectoriesTheyAreIn() {
+        File root = dir.toFile();
+        List<File> files = List.of(new File(root, "a/b/Apple.txt"), new File(root, "a/pear.txt"),
+                new File(root, "a/c/pineapple.txt"), new File(root, "plum.txt"));
+        assertEquals(Set.of(new File(root, "a"), new File(root, "a/b"), new File(root, "a/c"),
+                        new File(root, "a/b/Apple.txt"), new File(root, "a/c/pineapple.txt")),
+                FileExplorer.matching(root, files, "APPLE"));
+        assertEquals(Set.of(), FileExplorer.matching(root, files, "fig"));
+    }
 
-        text[0] = "";
-        item.refresh();
-        assertEquals(List.of("inner", "pineapple.txt", "plum.txt"), names(item));
-        assertEquals(List.of("Apple.txt", "pear.txt"), names(inner));
+    @Test
+    void refreshingWithAFilterExpandsWhereItMatches() throws Exception {
+        Files.createDirectories(dir.resolve("a/b"));
+        Files.createDirectories(dir.resolve("c"));
+        Files.writeString(dir.resolve("a/b/apple.txt"), "");
+        Files.writeString(dir.resolve("a/b/pear.txt"), "");
+        Files.writeString(dir.resolve("c/apple.txt"), "");
+        File root = dir.toFile();
+        AtomicReference<Set<File>> shown = new AtomicReference<>();
+        FileItem item = new FileItem(root, child -> shown.get() == null
+                || shown.get().contains(child.getValue()));
+        item.setExpanded(true);
+        assertEquals(List.of("a", "c"), names(item));
+
+        shown.set(FileExplorer.matching(root, List.of(new File(root, "a/b/apple.txt"),
+                new File(root, "a/b/pear.txt")), "apple"));
+        item.refreshAll(child -> shown.get().contains(child.getValue()));
+        FileItem a = item.child(new File(root, "a"));
+        FileItem b = a.child(new File(root, "a/b"));
+        assertEquals(List.of("a"), names(item));
+        assertTrue(a.isExpanded() && b.isExpanded());
+        assertEquals(List.of("apple.txt"), names(b));
     }
 }

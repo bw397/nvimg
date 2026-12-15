@@ -60,10 +60,12 @@ final class FileItem extends TreeItem<File> {
      * are left out, as they may be endless, and so are Git's own.
      */
     void expandAll() {
-        outOfSight(this::expandEach);
+        outOfSight(() -> expandEach(item -> !item.getValue().getName().equals(".git")
+                && !Files.isSymbolicLink(item.getValue().toPath())));
     }
 
-    private void expandEach() {
+    /** Rereads it all, and expands the directories under it that {@code expand} accepts. */
+    private void expandEach(Predicate<FileItem> expand) {
         reload();
         Deque<FileItem> pending = new ArrayDeque<>();
         pending.add(this);
@@ -73,19 +75,20 @@ final class FileItem extends TreeItem<File> {
                 item.setExpanded(true);
             }
             for (TreeItem<File> child : item.getChildren()) {
-                File file = child.getValue();
-                if (!child.isLeaf() && !file.getName().equals(".git")
-                        && !Files.isSymbolicLink(file.toPath())) {
+                if (!child.isLeaf() && expand.test((FileItem) child)) {
                     pending.add((FileItem) child);
                 }
             }
         }
     }
 
-    /** Refreshes, when much of it may change. */
-    void refreshAll() {
+    /**
+     * Refreshes, when much of it may change, and expands the directories under it that {@code expand}
+     * accepts, such as those with files that match a filter.
+     */
+    void refreshAll(Predicate<FileItem> expand) {
         if (isExpanded()) {
-            outOfSight(this::reload);
+            outOfSight(() -> expandEach(expand));
         }
     }
 

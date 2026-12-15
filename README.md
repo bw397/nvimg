@@ -18,8 +18,9 @@ runs your real Neovim, so your config, plugins and colorscheme all work as they 
   In a Git repository, files that Git ignores are hidden, as is `.git`; untick
   **Hide gitignored files** at the bottom to show them. Elsewhere, files and directories whose names
   start with a dot are hidden; untick **Hide dot files** to show those.
-  Type in the box at the top to filter the files by name: **Enter** goes back to Neovim, and **Esc**
-  clears the filter too.
+  In a Git repository, type in the box at the top to find files in Git's index by name; the
+  directories they're in open by themselves. **Enter** goes back to Neovim, and **Esc** clears the
+  filter too. Each tab keeps its own filter.
 - **Neovim's highlighting.** Syntax, Tree-sitter, language server diagnostics and colorschemes. The
   tab bar and explorer take their colours from your colorscheme.
 - **One window.** Running `nvimg` again opens files in the window you already have.

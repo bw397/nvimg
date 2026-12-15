@@ -3,8 +3,11 @@ package com.github.bw397;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -39,13 +42,14 @@ import javafx.scene.layout.VBox;
 /**
  * A tree of files, ways to filter them above and below it, and a right-hand edge that can be dragged.
  * What's selected is always nvim's current file: clicks don't select, they only open files and expand
- * directories.
+ * directories. In a Git repository, the filter finds files in Git's index; each nvim tab has its own.
  */
 final class FileExplorer extends BorderPane {
     private static final double DEFAULT_WIDTH = 220;
     /** Always leave at least this much of the window for nvim. */
     private static final double MIN_REMAINING = 200;
 
+    /** Shown only for a Git repository. */
     private final TextField filter = new TextField();
     /** Shown only for a Git repository. */
     private final CheckBox hideIgnored = new CheckBox("Hide gitignored files");
@@ -59,8 +63,18 @@ final class FileExplorer extends BorderPane {
     private final Map<File, FileItem> roots = new HashMap<>();
     /** What Git ignores, by root. */
     private final Map<File, Set<File>> ignored = new HashMap<>();
-    private boolean findingIgnored;
-    private boolean findIgnoredAgain;
+    /** What's in Git's index, by root. Read only once there's a filter. */
+    private final Map<File, List<File>> tracked = new HashMap<>();
+    private boolean askingGit;
+    private boolean askGitAgain;
+    /** The filter of each nvim tab but the current one, by its handle. */
+    private final Map<Long, String> tabFilters = new HashMap<>();
+    private long tab;
+    /** What the filter shows, and what it was worked out from. */
+    private Set<File> matching = Set.of();
+    private File matchingRoot;
+    private List<File> matchingFrom;
+    private String matchingText;
     /** Null if it isn't a file, such as help or a new tab. */
     private File current;
     private boolean selectScheduled;
@@ -81,6 +95,18 @@ final class FileExplorer extends BorderPane {
         filter.setMinWidth(0);
         filter.textProperty().addListener((obs, old, text) -> {
             refilter();
+            if (isFiltering() && !tracked.containsKey(tree.getRoot().getValue())) {
+                askGit();
+            }
+        });
+        filter.visibleProperty().bind(Bindings.createBooleanBinding(
+                () -> tree.getRoot() != null && isRepository(tree.getRoot().getValue()),
+                tree.rootProperty()));
+        filter.managedProperty().bind(filter.visibleProperty());
+        filter.visibleProperty().addListener((obs, old, visible) -> {
+            if (!visible && filter.isFocused()) {
+                onFilterDone.run();
+            }
         });
         filter.addEventHandler(KeyEvent.KEY_PRESSED, e -> {
             if (e.getCode() == KeyCode.ESCAPE) {
@@ -119,7 +145,7 @@ final class FileExplorer extends BorderPane {
                 tree.rootProperty()));
         box.managedProperty().bind(box.visibleProperty());
         box.selectedProperty().addListener((obs, old, hide) -> {
-            findIgnored();
+            askGit();
             refilter();
             if (current != null) {
                 reveal();
@@ -136,10 +162,53 @@ final class FileExplorer extends BorderPane {
         return filter;
     }
 
-    /** Directories show whatever the filter is, as what's in them may not have been read. */
-    private boolean isShown(FileItem item) {
-        return !isHidden(item.getValue())
-                && (!item.isLeaf() || matches(item.getValue(), filter.getText()));
+    /**
+     * Makes the filter the one for this nvim tab, keeping the last one's for when it comes back.
+     *
+     * @param open all of nvim's tabs, so as to forget those that have closed
+     */
+    void setTab(long current, Collection<Long> open) {
+        if (current == tab) {
+            return;
+        }
+        tabFilters.put(tab, filter.getText());
+        tabFilters.keySet().retainAll(open);
+        tab = current;
+        filter.setText(tabFilters.getOrDefault(current, ""));
+    }
+
+    private boolean isFiltering() {
+        return filter.isVisible() && !filter.getText().isEmpty();
+    }
+
+    private boolean isShown(File file) {
+        return !isHidden(file) && (!isFiltering() || matching().contains(file));
+    }
+
+    /** The files in the index that match the filter, and the directories they're in. */
+    private Set<File> matching() {
+        File root = tree.getRoot().getValue();
+        List<File> files = tracked.getOrDefault(root, List.of());
+        if (!root.equals(matchingRoot) || files != matchingFrom
+                || !filter.getText().equals(matchingText)) {
+            matchingRoot = root;
+            matchingFrom = files;
+            matchingText = filter.getText();
+            matching = matching(root, files, matchingText);
+        }
+        return matching;
+    }
+
+    static Set<File> matching(File root, List<File> files, String text) {
+        Set<File> result = new HashSet<>();
+        for (File file : files) {
+            // Up to the root, or to a directory that's already there for another file.
+            for (File f = matches(file, text) ? file : null;
+                    f != null && !f.equals(root) && result.add(f); ) {
+                f = f.getParentFile();
+            }
+        }
+        return result;
     }
 
     private boolean isHidden(File file) {
@@ -154,48 +223,77 @@ final class FileExplorer extends BorderPane {
                         || ignored.getOrDefault(tree.getRoot().getValue(), Set.of()).contains(file));
     }
 
+    /** Refreshes it all, and expands every directory with a file that matches the filter. */
     private void refilter() {
         if (tree.getRoot() instanceof FileItem root) {
-            root.refreshAll();
+            boolean filtering = isFiltering();
+            root.refreshAll(item -> filtering && matching().contains(item.getValue()));
             select();
         }
     }
 
-    /** Asks Git again what it ignores, and then shows any difference. */
-    private void findIgnored() {
-        if (!hideIgnored.isVisible() || !hideIgnored.isSelected()) {
+    /**
+     * Asks Git again what it ignores, if that's to be hidden, and what's in its index, if there's a
+     * filter. Then shows any difference.
+     */
+    private void askGit() {
+        boolean findIgnored = hideIgnored.isVisible() && hideIgnored.isSelected();
+        boolean findTracked = isFiltering();
+        if (!findIgnored && !findTracked) {
             return;
         }
-        if (findingIgnored) {
-            findIgnoredAgain = true;
+        if (askingGit) {
+            askGitAgain = true;
             return;
         }
-        findingIgnored = true;
+        askingGit = true;
         File root = tree.getRoot().getValue();
         Thread.ofVirtual().start(() -> {
-            Set<File> found = Set.of();
-            try {
-                found = GitIgnore.list(root);
-            } catch (IOException | InterruptedException e) {
-                // Then show everything.
+            Set<File> foundIgnored = null;
+            List<File> foundTracked = null;
+            // If Git fails, show everything, and nothing for the filter.
+            if (findIgnored) {
+                try {
+                    foundIgnored = Git.ignored(root);
+                } catch (IOException | InterruptedException e) {
+                    foundIgnored = Set.of();
+                }
             }
-            Set<File> result = found;
-            Platform.runLater(() -> onIgnoredFound(root, result));
+            if (findTracked) {
+                try {
+                    foundTracked = Git.tracked(root);
+                } catch (IOException | InterruptedException e) {
+                    foundTracked = List.of();
+                }
+            }
+            Set<File> ignoredResult = foundIgnored;
+            List<File> trackedResult = foundTracked;
+            Platform.runLater(() -> onGitAnswered(root, ignoredResult, trackedResult));
         });
     }
 
-    private void onIgnoredFound(File root, Set<File> found) {
-        findingIgnored = false;
-        Set<File> old = ignored.put(root, found);
-        if (tree.getRoot().getValue().equals(root) && !found.equals(old)) {
+    /** @param foundIgnored or {@code foundTracked} null if it wasn't asked for */
+    private void onGitAnswered(File root, Set<File> foundIgnored, List<File> foundTracked) {
+        askingGit = false;
+        boolean ignoredWasKnown = ignored.containsKey(root);
+        boolean ignoredChanged = foundIgnored != null && !foundIgnored.equals(ignored.get(root));
+        // Kept as it was if it's the same, so that the matches aren't worked out again.
+        boolean trackedChanged = foundTracked != null && !foundTracked.equals(tracked.get(root));
+        if (ignoredChanged) {
+            ignored.put(root, foundIgnored);
+        }
+        if (trackedChanged) {
+            tracked.put(root, foundTracked);
+        }
+        if (tree.getRoot().getValue().equals(root) && (ignoredChanged || trackedChanged)) {
             refilter();
-            if (old == null && current != null) {
+            if (ignoredChanged && !ignoredWasKnown && current != null) {
                 reveal(); // As it may have moved.
             }
         }
-        if (findIgnoredAgain) {
-            findIgnoredAgain = false;
-            findIgnored();
+        if (askGitAgain) {
+            askGitAgain = false;
+            askGit();
         }
     }
 
@@ -221,8 +319,8 @@ final class FileExplorer extends BorderPane {
             setRoot(rootFor(current != null ? current : new File(workingDirectory),
                     new File(System.getProperty("user.home"))));
         }
-        boolean wasMissing = current != null && matches(current, filter.getText())
-                && pathTo(current).stream().noneMatch(this::isHidden) && !isFound(current);
+        boolean wasMissing = current != null && pathTo(current).stream().allMatch(this::isShown)
+                && !isFound(current);
         refresh();
         // Otherwise leave it as it is, since the user may have collapsed or scrolled it.
         if (current != null && (wasMissing || !current.equals(old))) {
@@ -235,7 +333,7 @@ final class FileExplorer extends BorderPane {
     void refresh() {
         if (tree.getRoot() instanceof FileItem root) {
             root.refresh();
-            findIgnored();
+            askGit();
         }
     }
 
@@ -273,7 +371,7 @@ final class FileExplorer extends BorderPane {
         }
         boolean isNew = !roots.containsKey(file);
         tree.setRoot(roots.computeIfAbsent(file, f -> {
-            FileItem root = new FileItem(f, this::isShown);
+            FileItem root = new FileItem(f, item -> isShown(item.getValue()));
             // The tree moves its selection when this happens. Later, so as to come after that.
             root.addEventHandler(TreeItem.<File>expandedItemCountChangeEvent(),
                     e -> selectLater());
@@ -282,6 +380,9 @@ final class FileExplorer extends BorderPane {
         // Not before it's the root, which decides what to hide.
         if (isNew) {
             tree.getRoot().setExpanded(true);
+        }
+        if (isFiltering()) {
+            refilter(); // It may have been filtered differently when it was last the root.
         }
     }
 

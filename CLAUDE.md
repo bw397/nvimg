@@ -42,8 +42,8 @@ In `app/src/main/java/com/github/bw397/`:
 | `Screen`, `Highlight` | Model of nvim's UI events; no JavaFX, so unit-testable |
 | `GridView` | Draws the grid on a `Canvas` |
 | `TabBar` | Tab bar |
-| `FileExplorer`, `FileItem` | File tree on the left; its selection follows nvim's current file |
-| `GitIgnore` | Asks Git which files it ignores, for the explorer to hide |
+| `FileExplorer`, `FileItem` | File tree on the left; its selection follows nvim's current file; a filter per tab |
+| `Git` | Asks Git which files it ignores, for the explorer to hide, and which are in its index, for the filter |
 | `ChooserDialog` | Base of `ThemeDialog` and `FontDialog`: live preview; remembers the choice in `java.util.prefs` |
 | `DiffWindow` | Coloured diff, from a tab's right-click menu |
 | `AboutDialog` | Versions and paths |

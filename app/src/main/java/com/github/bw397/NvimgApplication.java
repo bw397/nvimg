@@ -387,6 +387,8 @@ public final class NvimgApplication extends Application {
         }
         grid.applyGuiFont(screen.guiFont());
         tabBar.update(screen.tabs(), screen.currentTab());
+        explorer.setTab(screen.currentTab(),
+                screen.tabs().stream().map(Screen.TabInfo::handle).toList());
         if (screen.takeTabsUpdated()) {
             updateModifiedTabs();
         }
