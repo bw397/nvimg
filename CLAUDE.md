@@ -39,6 +39,7 @@ In `app/src/main/java/com/github/bw397/`:
 | `VersionPicker` | The list of versions in both of those dialogs |
 | `Background` | Runs slow work off the FX thread, for dialogs |
 | `Proxies` | Which HTTP proxy to use for downloads |
+| `Certificates` | Trusts the system's certificates for downloads as well as Java's (for proxies that inspect HTTPS): Windows' and the Mac's stores, or on Linux `SSL_CERT_FILE` or the distribution's bundle |
 | `Screen`, `Highlight` | Model of nvim's UI events; no JavaFX, so unit-testable |
 | `GridView` | Draws the grid on a `Canvas` |
 | `TabBar` | Tab bar |

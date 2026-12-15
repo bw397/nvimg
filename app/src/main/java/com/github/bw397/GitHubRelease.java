@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.DoubleConsumer;
 import java.util.function.Function;
+import javax.net.ssl.SSLHandshakeException;
 
 /**
  * A release on GitHub of Neovim or of nvimg itself, built for this system.
@@ -237,6 +239,11 @@ record GitHubRelease(String version, URI archive, long size, String sha256)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .connectTimeout(Duration.ofSeconds(20));
         new Proxies(System.getenv()).configure(builder);
+        try {
+            builder.sslContext(Certificates.context());
+        } catch (GeneralSecurityException e) {
+            // Then only Java's own certificates.
+        }
         return builder.build();
     }
 
@@ -244,6 +251,10 @@ record GitHubRelease(String version, URI archive, long size, String sha256)
             HttpResponse.BodyHandler<T> handler) throws IOException, InterruptedException {
         try {
             return client.send(request, handler);
+        } catch (SSLHandshakeException e) {
+            throw new IOException("Could not verify the certificate of " + request.uri().getHost()
+                    + ". If a proxy or antivirus program inspects HTTPS, its certificate needs to be"
+                    + " among the system's trusted root certificates. (" + e.getMessage() + ")", e);
         } catch (IOException e) {
             if (e.getCause() instanceof NullPointerException) {
                 // A bug in Java, when a proxy for https keeps rejecting the password.
