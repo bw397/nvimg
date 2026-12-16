@@ -4,10 +4,12 @@ import java.util.prefs.BackingStoreException;
 import java.util.prefs.Preferences;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
@@ -25,7 +27,12 @@ abstract class ChooserDialog extends Dialog<ButtonType> {
         this.key = key;
         setTitle(title);
         list.setPrefSize(320, 360);
-        list.setPlaceholder(new Label("Waiting for Neovim…"));
+        ProgressIndicator spinner = new ProgressIndicator();
+        spinner.setMaxSize(40, 40);
+        Label loading = new Label("Loading…", spinner);
+        loading.setContentDisplay(ContentDisplay.TOP);
+        loading.setGraphicTextGap(12);
+        list.setPlaceholder(loading);
         list.setCellFactory(view -> new ListCell<>() {
             @Override
             protected void updateItem(String name, boolean empty) {

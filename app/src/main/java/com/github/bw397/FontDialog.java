@@ -1,6 +1,7 @@
 package com.github.bw397;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
@@ -44,12 +45,15 @@ final class FontDialog extends ChooserDialog {
         return saved(KEY);
     }
 
-    /** Fills in the list. The fonts in nvim are from font.lua. */
-    void setFonts(Map<?, ?> fonts) {
+    /**
+     * Fills in the list. The fonts in nvim are from font.lua; {@code families} are those to
+     * choose from.
+     */
+    void setFonts(Map<?, ?> fonts, List<String> families) {
         original = (String) fonts.get("current");
         config = (String) fonts.get("config");
         list.getItems().add(FROM_CONFIG);
-        list.getItems().addAll(GridView.monospacedFamilies());
+        list.getItems().addAll(families);
         if (list.getItems().stream().noneMatch(family::equalsIgnoreCase)) {
             list.getItems().add(1, family);
         }

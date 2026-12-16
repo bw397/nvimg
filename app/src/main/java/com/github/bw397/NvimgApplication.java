@@ -244,8 +244,9 @@ public final class NvimgApplication extends Application {
         FontDialog dialog = new FontDialog(grid.fontFamily(), grid.fontPoints(),
                 font -> callScript("font.lua", "apply", font));
         show(dialog);
-        callScript("font.lua", "get").thenAccept(
-                fonts -> Platform.runLater(() -> dialog.setFonts((Map<?, ?>) fonts)));
+        CompletableFuture<Object> fonts = callScript("font.lua", "get");
+        GridView.monospacedFamilies(families -> fonts.thenAccept(font -> Platform.runLater(
+                () -> dialog.setFonts((Map<?, ?>) font, families))));
     }
 
     private void showVersions() {

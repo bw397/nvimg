@@ -1,10 +1,14 @@
 package com.github.bw397;
 
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import javafx.animation.AnimationTimer;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -20,7 +24,10 @@ final class GridView extends Region {
     private static final List<String> PREFERRED_FONTS = List.of(
             "JetBrains Mono", "Cascadia Mono", "Source Code Pro", "Menlo", "Consolas",
             "DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono");
-    private static final double DEFAULT_FONT_SIZE = 15;
+    /** In pixels, as JavaFX sizes fonts; from a whole number of points, as 'guifont' sizes them. */
+    private static final double DEFAULT_FONT_SIZE = pixels(11);
+    /** How long to look for monospaced fonts in each frame. */
+    private static final long SCAN_SLICE_NANOS = 8_000_000;
 
     /** A font with whether its characters are all exactly one cell wide. */
     private record Face(Font font, boolean matchesCell) {}
@@ -117,7 +124,7 @@ final class GridView extends Region {
             for (int i = 1; i < parts.length; i++) {
                 if (parts[i].matches("h\\d+(\\.\\d+)?")) {
                     double points = Double.parseDouble(parts[i].substring(1));
-                    fontSize = Math.clamp(points * 96 / 72, 4, 200);
+                    fontSize = Math.clamp(pixels(points), 4, 200);
                 }
             }
             break;
@@ -139,11 +146,42 @@ final class GridView extends Region {
         return fontSize * 72 / 96;
     }
 
-    /** The installed fonts whose characters are all the same width. */
-    static List<String> monospacedFamilies() {
-        return Font.getFamilies().stream()
-                .filter(name -> textWidth(name, "iiii") == textWidth(name, "MMMM"))
-                .toList();
+    private static double pixels(double points) {
+        return points * 96 / 72;
+    }
+
+    /** {@link #monospacedFamilies}, once found. */
+    private static List<String> monospaced;
+
+    /**
+     * Passes the installed fonts whose characters are all the same width to {@code done}. Finding
+     * them loads every font, which takes a while the first time, so it's spread over several
+     * frames to leave the window responsive. Fonts installed later aren't seen.
+     */
+    static void monospacedFamilies(Consumer<List<String>> done) {
+        if (monospaced != null) {
+            done.accept(monospaced);
+            return;
+        }
+        Iterator<String> families = Font.getFamilies().iterator();
+        List<String> found = new ArrayList<>();
+        new AnimationTimer() {
+            @Override
+            public void handle(long now) {
+                long end = System.nanoTime() + SCAN_SLICE_NANOS;
+                while (families.hasNext() && System.nanoTime() < end) {
+                    String name = families.next();
+                    if (textWidth(name, "iiii") == textWidth(name, "MMMM")) {
+                        found.add(name);
+                    }
+                }
+                if (!families.hasNext()) {
+                    stop();
+                    monospaced = List.copyOf(found);
+                    done.accept(monospaced);
+                }
+            }
+        }.start();
     }
 
     private static double textWidth(String family, String text) {
