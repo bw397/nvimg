@@ -57,14 +57,16 @@ nvimg one.txt two.txt     # open each file in a tab
 nvimg -d old.txt new.txt  # any nvim option works, in a window of its own
 ```
 
-If a file is already open, nvimg switches to it.
+If a file is already open, nvimg switches to it. The command returns straight away, leaving the
+window open; set `NVIMG_FOREGROUND` to make it wait until the window closes instead.
 
 ### Use as your Git editor
 
-Give it any option, such as `-p`, so that it gets its own window and Git waits for you to close it:
+Set `NVIMG_FOREGROUND` and give it any option, such as `-p`, so that it gets its own window and Git
+waits for you to close it:
 
 ```sh
-git config --global core.editor "nvimg -p"
+git config --global core.editor "NVIMG_FOREGROUND=1 nvimg -p"
 ```
 
 ### Keys

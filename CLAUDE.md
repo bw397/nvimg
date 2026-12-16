@@ -56,7 +56,8 @@ In `app/src/main/resources/com/github/bw397/`: `completion.lua` (command-line ar
 the current file), `theme.lua`, `font.lua` and `about.lua` (for the
 dialogs), `config_file.lua`, `save_session.lua`,
 `modified_tabs.lua` and `close.lua` (for the tab bar and Ctrl-W), `keys.lua` (Ctrl-S, W and Q, or Command on a Mac), `diff.lua`,
-`version.properties` (filled in by Gradle), `nvimg.css`.
+`version.properties` (filled in by Gradle), `nvimg.css`. In `app/src/scripts/`: additions to Gradle's
+start scripts (`update.sh`, `update.bat`, `detach.sh`).
 
 ## Constraints and gotchas
 
@@ -77,6 +78,10 @@ dialogs), `config_file.lua`, `save_session.lua`,
   reference to it. The tabs go across in a session file (`save_session.lua`).
 - **nvim may be blocked** at a prompt, so a request can go unanswered indefinitely. `nvim_input` still
   works then.
+- **Start script detaches:** `app/src/scripts/detach.sh` replaces the Unix start script's final
+  `exec`, running Java in the background in its own session (`setsid`) so `nvimg` returns at once.
+  It stays in the foreground for `--nvimg-version` or with `NVIMG_FOREGROUND` set (as a Git editor
+  needs). The Windows script is unchanged.
 - **No `org.openjfx.javafxplugin`:** 0.1.0 breaks with the configuration cache, which is on.
   `app/build.gradle.kts` picks the platform jars itself.
 - **No `module-info.java`:** msgpack-core isn't a module. Only JavaFX goes on the module path; that is
@@ -98,7 +103,7 @@ For GUI changes, run the app and look at a screenshot:
 
 ```sh
 xvfb-run -a -s "-screen 0 1280x900x24" bash -c '
-  export JAVA_OPTS=-Djava.util.prefs.userRoot=/some/scratch/dir XDG_DATA_HOME=/some/scratch/data
+  export JAVA_OPTS=-Djava.util.prefs.userRoot=/some/scratch/dir XDG_DATA_HOME=/some/scratch/data NVIMG_FOREGROUND=1
   app/build/install/nvimg/bin/nvimg -n --clean --listen /some/scratch/s.sock FILE &
   sleep 4; import -window root shot.png
   nvim --server /some/scratch/s.sock --remote-expr "timer_start(50,{->execute(\"qall!\")})"; wait'

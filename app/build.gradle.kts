@@ -77,8 +77,9 @@ tasks.named<CreateStartScripts>("startScripts") {
     val version = version.toString()
     val updateSh = file("src/scripts/update.sh")
     val updateBat = file("src/scripts/update.bat")
+    val detachSh = file("src/scripts/detach.sh")
     inputs.property("version", version)
-    inputs.files(updateSh, updateBat)
+    inputs.files(updateSh, updateBat, detachSh)
     doLast {
         // Adds a script after a line that should be in another.
         fun String.add(script: File, line: String): String {
@@ -87,12 +88,19 @@ tasks.named<CreateStartScripts>("startScripts") {
             val added = script.readLines().joinToString(eol).replace("__VERSION__", version)
             return replaceFirst(line, line + eol + added)
         }
+        // Replaces a line with a script.
+        fun String.replaceLine(line: String, script: File): String {
+            check(line in this) { "Gradle's start script has changed: it doesn't contain $line" }
+            val eol = if ("\r\n" in this) "\r\n" else "\n"
+            return replaceFirst(line, script.readLines().joinToString(eol))
+        }
         // Gradle has no way to refer to the install directory, so fill it in afterwards.
         val scripts = this as CreateStartScripts
         scripts.unixScript.writeText(
             scripts.unixScript.readText().replace("__APP_HOME__", "'\"\$APP_HOME\"'")
                 .add(updateSh, "APP_HOME=\$( cd -P \"\${APP_HOME:-./}..\" > /dev/null "
-                    + "&& printf '%s\\n' \"\$PWD\" ) || exit"))
+                    + "&& printf '%s\\n' \"\$PWD\" ) || exit")
+                .replaceLine("exec \"\$JAVACMD\" \"\$@\"", detachSh))
         scripts.windowsScript.writeText(
             scripts.windowsScript.readText().replace("__APP_HOME__", "%APP_HOME%")
                 .add(updateBat, "for %%i in (\"%APP_HOME%\") do set APP_HOME=%%~fi"))
